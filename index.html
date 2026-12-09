@@ -539,6 +539,20 @@ h2::before { content: ""; display: inline-block; width: 6px; height: 6px; border
         font-size: 13px; font-weight: 600; border: 1px solid rgba(57,245,138,.22); }
 .in { background: var(--plane); }
 .prs { border: 1px solid rgba(57,245,138,.3); }
+.coach { background: linear-gradient(180deg, rgba(57,245,138,.07), rgba(57,245,138,0)), var(--surface);
+         border: 1px solid rgba(57,245,138,.3); border-radius: 16px; padding: 13px 14px; margin-bottom: 10px; }
+.coach.down { background: var(--surface); border-color: rgba(255,197,61,.35); }
+.coach-h { display: flex; align-items: center; gap: 9px; }
+.coach-h b { flex: 1; font-size: 15.5px; font-weight: 700; }
+.coach-ic { width: 26px; height: 26px; border-radius: 50%; flex: none; display: grid; place-items: center;
+            background: var(--series); color: var(--on-accent); font-weight: 800; box-shadow: var(--glow); }
+.coach.down .coach-ic { background: var(--warn); box-shadow: none; }
+.coach-tag { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--series); }
+.coach.down .coach-tag { color: var(--warn); }
+.coach p { margin: 7px 0 10px; font-size: 14px; color: var(--ink-2); line-height: 1.45; }
+.coach-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.coach.done { padding: 10px 14px; }
+.coach .coach-ok { margin: 0; color: var(--series); font-weight: 600; }
 .tip { background: var(--raised); box-shadow: 0 6px 20px rgba(0,0,0,.6); }
 </style>
 </head>
@@ -797,6 +811,12 @@ function session(week, dayIdx) {
       Object.assign(mv, { name: sw.name, cue: sw.cue, fig: sw.fig || null, ex: sw.id, hold,
         reps: hold === mv.hold ? mv.reps : defaultReps(sw), swapped: true });
     }
+    // A coach change only holds while the plan's own target is the one it
+    // was made against; when the plan moves on, the plan's number wins.
+    const tn = S.tune && S.tune[mv.slot];
+    if (tn && tn.ex === mv.ex && tn.base === mv.reps) {
+      mv.planReps = mv.reps; mv.reps = Math.max(1, mv.reps + tn.d); mv.tuned = tn.d;
+    }
     moves.push(mv);
   });
   return {
@@ -813,11 +833,11 @@ function routineSession(id) {
   return {
     type: "strength", custom: true, routineId: r.id, title: r.name,
     focus: "Your workout", desc: "",
-    moves: r.moves.filter(m => EX[m.ex]).map(m => {
+    moves: r.moves.map((m, idx) => {
       const e = EX[m.ex];
-      return { name: e.name, cue: e.cue, fig: e.fig || null, ex: e.id,
-               sets: m.sets, reps: m.reps, hold: e.type === "hold", group: e.g };
-    }),
+      return e ? { name: e.name, cue: e.cue, fig: e.fig || null, ex: e.id, idx,
+                   sets: m.sets, reps: m.reps, hold: e.type === "hold", group: e.g } : null;
+    }).filter(Boolean),
   };
 }
 
@@ -970,6 +990,9 @@ const blank = () => ({
   routines: [],      // {id, name, moves:[{ex, sets, reps}]} — your own workouts
   swaps: {},         // 'A:2': exercise id — plan moves you've replaced
   profile: {},       // {goals:[...], targetKg, set:bool}
+  tune: {},          // 'A:2': {ex, base, d} — rep changes the coach made to a plan move
+  kgNext: {},        // exercise id: kg — extra weight to start at next time
+  coachSkip: {},     // suggestion key: workout id it was last dismissed at
 });
 
 /* Anything the user would be upset to lose. Used to refuse writes that
@@ -1282,6 +1305,10 @@ function renderToday() {
       : `<button class="btn" onclick="startRunner(${wk},${dy})">Start this session</button>`;
     html += `</div>`;
   }
+
+  const sugs = allSuggestions();
+  if (sugs.length) html += `<h2>Coach</h2>${sugs.slice(0, 3).map(coachCardHTML).join("")}${
+    sugs.length > 3 ? `<p class="card-meta" style="margin:-4px 0 10px">${sugs.length - 3} more after these.</p>` : ""}`;
 
   if ((S.routines || []).length) html += `<h2>Your workouts</h2>${routinesHTML(true)}`;
 
@@ -1719,7 +1746,7 @@ let sessTick = null;   // 1s heartbeat that runs for the whole session
 
 function startRunner(week, dayIdx) {
   const s = session(week, dayIdx);
-  R = { s, i: 0, done: {}, reps: {}, kg: {}, startedAt: Date.now(),
+  R = { s, i: 0, done: {}, reps: {}, kg: kgStart(s), startedAt: Date.now(),
         timer: null, running: false, rest: null };
   if (s.type === "cardio") R.timer = buildCardioTimer(s.cardio);
   showRunner();
@@ -1728,7 +1755,7 @@ function startRoutine(id) {
   const s = routineSession(id);
   if (!s || !s.moves.length) { alert("Add some exercises to this workout first."); return; }
   closeSheet();
-  R = { s, i: 0, done: {}, reps: {}, kg: {}, startedAt: Date.now(),
+  R = { s, i: 0, done: {}, reps: {}, kg: kgStart(s), startedAt: Date.now(),
         timer: null, running: false, rest: null };
   showRunner();
 }
@@ -2181,6 +2208,7 @@ function finishRun() {
   }
   S.workouts.push(w);
   S.habits[today()] = Object.assign({}, S.habits[today()], { moved: true });
+  (w.moves || []).forEach(m => { if (S.kgNext) delete S.kgNext[m.ex]; });
   save();
   endRunner();
 
@@ -2193,7 +2221,7 @@ function celebrate(s, prs) {
                      : "Logged. That's one more than yesterday.";
   if (s.custom) {
     openSheet(`<div class="grab"></div><h3>Workout complete</h3>
-      <p class="sub" style="margin-bottom:${prs.length ? 12 : 20}px">${esc(msg)}</p>${prHTML(prs)}
+      <p class="sub" style="margin-bottom:${prs.length ? 12 : 20}px">${esc(msg)}</p>${prHTML(prs)}${sessionCoachHTML(s)}
       <button class="btn" onclick="closeSheet(); go('today')">Done</button>`);
     return;
   }
@@ -2205,9 +2233,17 @@ function celebrate(s, prs) {
   openSheet(`
     <div class="grab"></div>
     <h3>Session complete</h3>
-    <p class="sub" style="margin-bottom:${prs.length ? 12 : 20}px">${esc(msg)}</p>${prHTML(prs)}
+    <p class="sub" style="margin-bottom:${prs.length ? 12 : 20}px">${esc(msg)}</p>${prHTML(prs)}${sessionCoachHTML(s)}
     <button class="btn" onclick="closeSheet(); go('today')">Done</button>
   `);
+}
+
+/* Suggestions for the moves in the session just finished. */
+function sessionCoachHTML(s) {
+  if (s.type !== "strength") return "";
+  const keys = new Set(s.moves.map(m => s.custom ? `r:${s.routineId}:${m.idx}` : `p:${m.slot}`));
+  const gs = allSuggestions().filter(g => keys.has(g.key));
+  return gs.length ? `<p class="demo-h" style="margin:4px 0 8px">Coach</p>${gs.map(coachCardHTML).join("")}` : "";
 }
 
 const prHTML = prs => prs.length ? `<div class="prs">
@@ -3422,7 +3458,8 @@ function exHistory(id, excludeId) {
     w.moves.forEach(m => {
       if (exIdOf(m) !== id) return;
       const sets = setsOf(m);
-      if (sets.length) out.push({ date: w.date, sets, hold: !!m.hold });
+      if (sets.length) out.push({ date: w.date, sets, hold: !!m.hold,
+                                  target: m.reps, nSets: m.target, wid: w.id });
     });
   });
   return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
@@ -3459,6 +3496,182 @@ const fmtKg = kg => `${Math.round(toDisplayW(kg) * 2) / 2} ${wUnit()}`;
 const fmtSets = (sets, hold) => sets.map(s =>
   `${s.reps}${hold ? "s" : ""}${s.kg ? ` @ ${fmtKg(s.kg)}` : ""}`).join(", ");
 const LEVELS = ["", "Easier", "Moderate", "Harder"];
+
+/* ── Smart progression ──────────────────────────────────────────────────
+   Two sessions in a row that hit every rep of the target means it's time
+   to make it harder; two that fall well short means ease off. One good
+   or bad day is noise, so nothing is suggested on a single session. A
+   suggestion only looks at sessions done at the move's current target, so
+   after you accept one it waits for two fresh sessions before the next. */
+
+/* Easiest to hardest. A harder or easier version is looked up here first,
+   then any move in the same group one level up or down. */
+const LADDERS = [
+  ["Wall push-up","Incline push-up","Knee push-up","Push-up","Decline push-up","Archer push-up"],
+  ["Wide wall push-up","Wide incline push-up","Wide knee push-up","Wide push-up"],
+  ["Diamond knee push-up","Diamond push-up"],
+  ["Pike push-up","Elevated pike push-up"],
+  ["Prone Y-raise","Plank shoulder tap","Plank up-down"],
+  ["Chair dip (bent knees)","Chair dip"],
+  ["Doorway row","Towel row","Table row"],
+  ["Superman","Superman hold"],
+  ["Sit-to-stand squat","Bodyweight squat","Tempo squat","Jump squat"],
+  ["Sumo squat","Squat pulse"],
+  ["Assisted split squat","Split squat","Reverse lunge","Bulgarian split squat"],
+  ["Forward lunge","Curtsy lunge"],
+  ["Calf raise","Single-leg calf raise"],
+  ["Glute bridge","Glute bridge (2s hold)","Glute bridge march","Single-leg glute bridge"],
+  ["Frog pump","Hip thrust (couch)"],
+  ["Hip hinge","Hip hinge (slow)","Single-leg deadlift"],
+  ["Side plank (knees)","Side plank","Side plank hip dip"],
+  ["Dead bug","Bird dog","Bird dog (3s hold)"],
+  ["Crunch","Reverse crunch","Lying leg raise","V-up"],
+  ["Bear hold","Forearm plank","Hollow hold"],
+  ["Step-back burpee","Burpee"],
+].map(l => l.map(slugOf));
+
+function stepTo(id, dir) {
+  const e = EX[id];
+  if (!e) return null;
+  for (const l of LADDERS) {
+    const i = l.indexOf(id);
+    if (i >= 0) { const n = EX[l[i + dir]]; if (n) return n; else break; }
+  }
+  return EXERCISES.find(x => x.g === e.g && x.lv === e.lv + dir && x.type === e.type && x.id !== id) || null;
+}
+
+/* Every move you'll do again: this week's plan days and your own workouts. */
+function coachContexts() {
+  const out = [], seen = new Set(), wk = currentWeek();
+  [0, 1, 2].forEach(d => {
+    const s = session(wk, d);
+    if (s.type !== "strength") return;
+    s.moves.forEach(m => {
+      const key = `p:${m.slot}`;
+      if (!seen.has(key)) { seen.add(key); out.push({ key, kind: "plan", m }); }
+    });
+  });
+  (S.routines || []).forEach(r => {
+    const s = routineSession(r.id);
+    (s ? s.moves : []).forEach(m => out.push({ key: `r:${r.id}:${m.idx}`, kind: "routine", rid: r.id, m }));
+  });
+  return out;
+}
+
+function suggestFor(ctx) {
+  const m = ctx.m, e = EX[m.ex];
+  if (!e) return null;
+  const hist = exHistory(m.ex).filter(h => h.target === m.reps && h.nSets === m.sets);
+  if (hist.length < 2) return null;
+  const two = hist.slice(-2), lastId = two[1].wid;
+  if ((S.coachSkip || {})[ctx.key] === lastId) return null;
+  const hit  = h => h.sets.length >= h.nSets && h.sets.every(s => s.reps >= h.target);
+  const miss = h => h.sets.length < h.nSets ||
+                    h.sets.reduce((a, s) => a + s.reps, 0) < .8 * h.nSets * h.target;
+  const up = two.every(hit), down = !up && two.every(miss);
+  if (!up && !down) return null;
+
+  const u = m.hold ? "s" : " reps", unit = n => m.hold ? `${n}s` : `${n} reps`;
+  const kg = Math.max(0, ...two[1].sets.map(s => s.kg || 0));
+  const opts = [];
+  if (up) {
+    const step = m.hold ? (m.reps >= 40 ? 10 : 5) : 2;
+    const more = { label: `Go to ${unit(m.reps + step)}`, reps: m.reps + step,
+                   done: `Next time: ${m.sets} × ${unit(m.reps + step)}` };
+    const h = stepTo(m.ex, 1);
+    const harder = h && { label: `Try ${h.name}`, ex: h.id, done: `Swapped in ${h.name}` };
+    const wstep = metric() ? 1 : toStoreW(2.5);
+    const heavier = { label: `Add ${fmtKg(wstep)}`, kg: kg + wstep, done: `Next time: ${fmtKg(kg + wstep)} extra` };
+    const big = m.hold ? m.reps >= 45 : m.reps >= 15;
+    if (big && harder) opts.push(harder, more); else { opts.push(more); if (harder) opts.push(harder); }
+    if (kg > 0 || (big && !harder)) opts.push(heavier);
+    return { key: ctx.key, ctx, dir: "up", name: m.name, lastId, opts: opts.slice(0, 3),
+             reason: `You hit ${m.sets} × ${m.reps}${u} the last two times.` };
+  }
+  const step = m.hold ? 5 : 2, floor = m.hold ? 10 : 4;
+  const easier = stepTo(m.ex, -1);
+  if (m.reps - step >= floor) opts.push({ label: `Drop to ${unit(m.reps - step)}`, reps: m.reps - step,
+                                          done: `Next time: ${m.sets} × ${unit(m.reps - step)}` });
+  if (easier) opts.push({ label: `Switch to ${easier.name}`, ex: easier.id, done: `Swapped in ${easier.name}` });
+  if (m.reps <= 6 && opts.length === 2) opts.reverse();
+  if (!opts.length) return null;
+  return { key: ctx.key, ctx, dir: "down", name: m.name, lastId, opts,
+           reason: `The last two sessions came up short of ${m.sets} × ${m.reps}${u}. Make it doable and build back up.` };
+}
+
+function allSuggestions() { return coachContexts().map(suggestFor).filter(Boolean); }
+
+function coachCardHTML(g) {
+  return `<div class="coach${g.dir === "down" ? " down" : ""}" data-sug="${esc(g.key)}">
+    <div class="coach-h"><span class="coach-ic">${g.dir === "up" ? "↑" : "↓"}</span>
+      <b>${esc(g.name)}</b><span class="coach-tag">${g.dir === "up" ? "Level up" : "Ease off"}</span></div>
+    <p>${esc(g.reason)}</p>
+    <div class="coach-btns">${g.opts.map((o, i) =>
+      `<button class="btn ${i ? "ghost" : "soft"} sm" onclick="applySug('${esc(g.key)}',${i})">${esc(o.label)}</button>`).join("")}
+      <button class="btn ghost sm" onclick="skipSug('${esc(g.key)}')">Not now</button></div>
+  </div>`;
+}
+
+function applySug(key, i) {
+  const g = allSuggestions().find(x => x.key === key);
+  if (!g) return;
+  const o = g.opts[i], m = g.ctx.m;
+  S.tune = S.tune || {}; S.kgNext = S.kgNext || {}; S.coachSkip = S.coachSkip || {};
+  if (o.kg != null) S.kgNext[m.ex] = o.kg;
+  if (g.ctx.kind === "plan") {
+    const slot = m.slot;
+    if (o.ex) { S.swaps[slot] = o.ex; delete S.tune[slot]; }
+    else if (o.reps != null) {
+      const base = m.planReps != null ? m.planReps : m.reps;
+      if (o.reps === base) delete S.tune[slot];
+      else S.tune[slot] = { ex: m.ex, base, d: o.reps - base };
+    }
+  } else {
+    const r = S.routines.find(x => x.id === g.ctx.rid), rm = r && r.moves[m.idx];
+    if (rm) {
+      if (o.ex) {
+        const same = (EX[o.ex].type === "hold") === !!m.hold;
+        rm.ex = o.ex; if (!same) rm.reps = defaultReps(EX[o.ex]);
+      } else if (o.reps != null) rm.reps = o.reps;
+    }
+  }
+  S.coachSkip[key] = g.lastId;
+  save();
+  coachDone(key, `✓ ${o.done}`);
+}
+
+function skipSug(key) {
+  const g = allSuggestions().find(x => x.key === key);
+  if (!g) return;
+  S.coachSkip = S.coachSkip || {};
+  S.coachSkip[key] = g.lastId;
+  save();
+  coachDone(key, "Skipped — it'll check again after your next session.");
+}
+
+/* Swap the card for a confirmation; re-render the screens behind it. */
+function coachDone(key, text) {
+  document.querySelectorAll(`[data-sug="${CSS.escape(key)}"]`).forEach(el => {
+    el.classList.add("done");
+    el.innerHTML = `<p class="coach-ok">${esc(text)}</p>`;
+  });
+  const sheetOpen = $("#veil").classList.contains("on");
+  if (sheetOpen) render();
+  else setTimeout(render, 1600);
+}
+
+/* Weight to start each move at: the coach's suggestion, else what you
+   used last time — so a backpack doesn't need re-entering every session. */
+function kgStart(s) {
+  const out = {};
+  (s.moves || []).forEach((m, i) => {
+    const next = (S.kgNext || {})[m.ex];
+    const last = exHistory(m.ex).pop();
+    const kg = next != null ? next : last ? Math.max(0, ...last.sets.map(x => x.kg || 0)) : 0;
+    if (kg > 0) out[i] = kg;
+  });
+  return out;
+}
 
 /* ── Library ────────────────────────────────────────────────────────── */
 
@@ -3576,7 +3789,8 @@ function demoMove(week, dayIdx, i) {
     <div class="grab"></div>
     <h3>${esc(m.name)}</h3>
     <p class="card-meta" style="margin:-8px 0 12px">${m.sets} × ${m.reps}${u}${
-      m.swapped ? " · swapped in by you" : ""}${r.n ? ` · best set ${r.top}${u}` : ""}</p>
+      m.swapped ? " · swapped in by you" : ""}${m.tuned ? ` · coach ${m.tuned > 0 ? "+" : ""}${m.tuned}${u.trim() || ""}` : ""}${
+      r.n ? ` · best set ${r.top}${u}` : ""}</p>
     <p class="demo-cue">${esc(m.cue)}</p>
     <div class="btn-row" style="flex-wrap:wrap">
       ${m.fig ? `<button class="btn soft sm" onclick="demoPlanFig(${week},${dayIdx},${i})">Show me how</button>` : ""}
@@ -3585,6 +3799,7 @@ function demoMove(week, dayIdx, i) {
     <div class="btn-row" style="margin-top:10px">
       <button class="btn ghost" onclick="swapMove(${week},${dayIdx},${i})">Swap exercise</button>
       ${m.swapped ? `<button class="btn ghost" onclick="unswapMove('${m.slot}')">Use plan's move</button>` : ""}
+      ${m.tuned ? `<button class="btn ghost" onclick="untuneMove('${m.slot}')">Use plan's reps</button>` : ""}
     </div>
     <p class="card-meta" style="margin-top:8px">A swap replaces this move in every week of the plan.</p>
     <button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Close</button>`);
@@ -3599,6 +3814,10 @@ function swapMove(week, dayIdx, i) {
     S.swaps[m.slot] = id;
     save(); render(); demoMove(week, dayIdx, i);
   }}, `Swap ${m.name}`);
+}
+function untuneMove(slot) {
+  delete S.tune[slot];
+  save(); closeSheet(); render();
 }
 function unswapMove(slot) {
   delete S.swaps[slot];

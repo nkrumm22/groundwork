@@ -5,7 +5,7 @@
    Cache-first for icons and the manifest. Everything still works with no
    connection at all. */
 
-const V = "groundwork-v8";
+const V = "groundwork-v9";
 const SHELL = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 // How long a launch waits on the network before opening the cached copy.
