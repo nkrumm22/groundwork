@@ -28,11 +28,15 @@ import json
 import os
 import re
 import socket
+import threading
 import time
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PORT = int(os.environ.get("PORT", 4100))
+LOCAL_PORT = 4100
+# Railway assigns PORT, but a domain can also be pointed at 4100 by hand
+# (that's how this was first deployed). Listen on both so either works.
+PORT = int(os.environ.get("PORT", LOCAL_PORT))
 
 ON_RAILWAY = any(os.environ.get(k) for k in
                  ("RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_NAME", "RAILWAY_PROJECT_ID"))
@@ -189,9 +193,17 @@ def lan_ip():
 
 if __name__ == "__main__":
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    ports = [PORT]
+    if PORT != LOCAL_PORT:
+        try:
+            extra = ThreadingHTTPServer(("0.0.0.0", LOCAL_PORT), Handler)
+            threading.Thread(target=extra.serve_forever, daemon=True).start()
+            ports.append(LOCAL_PORT)
+        except OSError:
+            pass                            # 4100 taken; PORT alone is fine
 
     if ON_RAILWAY:
-        print(f"Groundwork on port {PORT}. Sync data: {DATA_DIR}"
+        print(f"Groundwork on port {' and '.join(map(str, ports))}. Sync data: {DATA_DIR}"
               + ("" if PERSISTENT else "  (NOT persistent - attach a volume)"), flush=True)
     else:
         ip = lan_ip()
