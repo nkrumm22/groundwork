@@ -272,6 +272,49 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: u
                    font-size: 17px; line-height: 1; color: var(--ink-2); }
 .goal-set b { min-width: 22px; text-align: center; font-variant-numeric: tabular-nums; }
 
+/* ── Library, records, builder, goals ─────────────────────────────────── */
+.ex-list .n small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 6px; }
+.chip { padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border);
+        background: var(--plane); font-size: 13.5px; color: var(--ink-2); }
+.chip.on { background: var(--series); border-color: transparent; color: #fff; }
+.spark { width: 100%; height: 56px; display: block; margin: 0 0 16px; }
+.stepper { display: inline-flex; align-items: center; gap: 8px; }
+.stepper button { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border);
+                  background: var(--plane); font-size: 18px; line-height: 1; color: var(--ink-2); }
+.stepper b { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; font-size: 15px; }
+.stepper.sm button { width: 30px; height: 30px; font-size: 16px; }
+.stepper.sm b { min-width: 28px; }
+.adj { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+       padding: 10px 0; border-top: 1px solid var(--grid); font-size: 14.5px; color: var(--ink-2); }
+.adj small { display: block; font-size: 12px; color: var(--muted); }
+.adj:last-of-type { margin-bottom: 18px; }
+.run-last { font-size: 13.5px; color: var(--muted); margin: -14px 0 18px; }
+.bmoves { margin: 6px 0 14px; }
+.bmove { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.bm-top { display: flex; align-items: center; gap: 6px; }
+.bm-n { flex: 1; font-size: 15px; font-weight: 550; }
+.bm-n small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.bm-x { width: 30px; height: 30px; border-radius: 8px; color: var(--muted); font-size: 16px; }
+.bm-x:disabled { opacity: .3; }
+.bm-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.bm-l { font-size: 13.5px; color: var(--muted); }
+.btn.danger { color: #c4402f; }
+.goal-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.goal-tag { padding: 6px 11px; border-radius: 999px; background: var(--series-soft);
+            color: var(--series); font-size: 13.5px; font-weight: 550; }
+.goal-pick { display: grid; gap: 8px; }
+.gp { text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--plane); display: grid; gap: 3px; }
+.gp-t { font-size: 15px; font-weight: 600; }
+.gp-d { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.gp.on { border-color: var(--series); background: var(--series-soft); }
+.gp.on .gp-t { color: var(--series); }
+.tip-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+            padding: 14px 16px; margin: 14px 0 4px; }
+.tip-card p { margin: 0; font-size: 14.5px; color: var(--ink-2); line-height: 1.5; }
+.prs { background: var(--series-soft); border-radius: 12px; padding: 12px 14px 2px; margin-bottom: 16px; }
+
 /* The glance on Today */
 .food-peek { display: block; width: 100%; text-align: left; padding: 16px; }
 .fp-rows { display: grid; gap: 11px; }
@@ -714,17 +757,130 @@ function session(week, dayIdx) {
     return { type:"cardio", week, dayIdx, phase:p, title:c.label, desc:c.desc, cardio:c,
              focus: c.kind === "interval" ? "Walk / jog intervals" : (c.run ? "Continuous jog" : "Walking") };
   }
+  const letter = dayIdx === 0 ? "A" : "B";
+  const goals = (S.profile && S.profile.goals) || [];
+  // The finisher is chest-and-core work: on unless goals were set without
+  // toning or strength in them. A strength goal adds a set to main moves
+  // once the foundation weeks are done.
+  const withFinisher = !goals.length || goals.includes("tone") || goals.includes("strength");
+  const extraSet = goals.includes("strength") && p > 0 ? 1 : 0;
+  const moves = [];
+  t.moves.forEach((m, mi) => {
+    if (m.finisher && !withFinisher) return;
+    const orig = exByName(m.name[p]);
+    const mv = {
+      name: m.name[p], cue: Array.isArray(m.cue) ? m.cue[p] : m.cue,
+      fig: m.fig ? m.fig[p] : null, ex: orig ? orig.id : slugOf(m.name[p]),
+      sets: m.sets[p] + (m.finisher ? 0 : extraSet), reps: m.reps[p],
+      hold: m.hold ? m.hold[p] : false, finisher: !!m.finisher,
+      slot: `${letter}:${mi}`, group: orig ? orig.g : null,
+    };
+    const sw = EX[S.swaps && S.swaps[mv.slot]];
+    if (sw) {
+      const hold = sw.type === "hold";
+      Object.assign(mv, { name: sw.name, cue: sw.cue, fig: sw.fig || null, ex: sw.id, hold,
+        reps: hold === mv.hold ? mv.reps : defaultReps(sw), swapped: true });
+    }
+    moves.push(mv);
+  });
   return {
     type: "strength", week, dayIdx, phase: p, title: t.title, focus: t.focus,
-    desc: PHASES[p].blurb,
-    moves: t.moves.map(m => ({
-      name: m.name[p], cue: Array.isArray(m.cue) ? m.cue[p] : m.cue,
-      fig: m.fig ? m.fig[p] : null,
-      sets: m.sets[p], reps: m.reps[p],
-      hold: m.hold ? m.hold[p] : false, finisher: !!m.finisher,
-    })),
+    desc: PHASES[p].blurb, moves,
   };
 }
+
+/* One of your own workouts, shaped like a plan session so the runner,
+   the log and the records treat it exactly the same. */
+function routineSession(id) {
+  const r = (S.routines || []).find(x => x.id === id);
+  if (!r) return null;
+  return {
+    type: "strength", custom: true, routineId: r.id, title: r.name,
+    focus: "Your workout", desc: "",
+    moves: r.moves.filter(m => EX[m.ex]).map(m => {
+      const e = EX[m.ex];
+      return { name: e.name, cue: e.cue, fig: e.fig || null, ex: e.id,
+               sets: m.sets, reps: m.reps, hold: e.type === "hold", group: e.g };
+    }),
+  };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   1b. EXERCISE LIBRARY
+
+   Every move the app knows, bodyweight only. The plan's progressions are
+   entries here too (looked up by name), which is what lets a plan move be
+   swapped, a custom workout be built, and personal records follow an
+   exercise across both. `type` is reps or hold (seconds); `side` means the
+   target is per side. Moves without a `fig` simply have no demo yet.
+   ══════════════════════════════════════════════════════════════════════ */
+
+const GROUPS = [
+  { k:"chest", label:"Chest" }, { k:"shoulders", label:"Shoulders" }, { k:"back", label:"Back" },
+  { k:"core", label:"Core" }, { k:"legs", label:"Legs" }, { k:"glutes", label:"Glutes & hips" },
+];
+
+const EXERCISES = [
+  // Chest
+  { name:"Wall push-up", g:"chest", lv:1, fig:"pushWall", cue:"Hands on the wall at shoulder height. Lower your chest to the wall slowly, body in one straight line." },
+  { name:"Incline push-up", g:"chest", lv:1, fig:"pushIncline", cue:"Hands on a counter or sturdy chair. The lower the surface, the harder it gets." },
+  { name:"Knee push-up", g:"chest", lv:2, fig:"pushKnee", cue:"From your knees, keep a straight line from head to knees and lower your chest to the floor." },
+  { name:"Push-up", g:"chest", lv:3, fig:"pushFull", cue:"Hands just wider than shoulders, body rigid from head to heels. Chest to a fist's height off the floor." },
+  { name:"Wide wall push-up", g:"chest", lv:1, fig:"pushWall", cue:"Hands wider than for a normal wall push-up — it shifts the work onto your chest." },
+  { name:"Wide incline push-up", g:"chest", lv:2, fig:"pushIncline", cue:"Hands wide on a counter or chair. Lower slowly; elbows angle back, not straight out." },
+  { name:"Wide knee push-up", g:"chest", lv:2, fig:"pushKnee", cue:"From your knees, hands a thumb's length wider than usual. Squeeze your chest to press up." },
+  { name:"Wide push-up", g:"chest", lv:3, fig:"pushFull", cue:"Full push-up with hands wide. Lower under control — three seconds down." },
+  { name:"Decline push-up", g:"chest", lv:3, cue:"Feet up on a step or couch, hands on the floor. Hits the upper chest. Keep your hips from piking." },
+  { name:"Diamond push-up", g:"chest", lv:3, cue:"Hands together under your chest, thumbs and fingers touching. Elbows brush your sides. Use your knees to start." },
+  // Shoulders
+  { name:"Pike push-up", g:"shoulders", lv:3, cue:"Hips high in an upside-down V. Bend the elbows to lower the top of your head toward the floor." },
+  { name:"Plank shoulder tap", g:"shoulders", lv:2, side:true, fig:"plank", cue:"High plank, feet wide. Tap the opposite shoulder without letting your hips rock. Reps per side." },
+  { name:"Arm circles", g:"shoulders", lv:1, type:"hold", cue:"Arms straight out to the sides, small circles. Switch direction halfway. Burns more than it looks." },
+  // Back
+  { name:"Doorway row", g:"back", lv:1, fig:"rowDoor", cue:"Grip a sturdy doorframe, lean back with straight arms, pull your chest to your hands." },
+  { name:"Towel row", g:"back", lv:2, fig:"rowDoor", cue:"Loop a towel around a closed door's handles. Lean back and row, squeezing your shoulder blades." },
+  { name:"Table row", g:"back", lv:3, fig:"rowTable", cue:"Lie under a sturdy table, grip the edge, and pull your chest up to it with your body straight." },
+  { name:"Superman", g:"back", lv:1, cue:"Lie face down. Lift your arms, chest and legs a few inches, pause, lower slowly." },
+  { name:"Reverse snow angel", g:"back", lv:2, cue:"Face down, arms by your sides. Lift them off the floor and sweep them overhead and back." },
+  // Core
+  { name:"Dead bug", g:"core", lv:1, fig:"deadbug", side:true, cue:"Lower back pressed into the floor. Lower opposite arm and leg slowly, then switch." },
+  { name:"Forearm plank", g:"core", lv:2, type:"hold", fig:"plank", cue:"Elbows under shoulders, body straight. Squeeze your glutes and brace like you're about to be poked." },
+  { name:"Side plank (knees)", g:"core", lv:1, type:"hold", side:true, fig:"sidePlankKnee", cue:"On your elbow and knees, hips lifted so your body is a straight line. Each side." },
+  { name:"Side plank", g:"core", lv:2, type:"hold", side:true, fig:"sidePlank", cue:"On your elbow and feet, hips high and stacked. Each side." },
+  { name:"Bird dog", g:"core", lv:1, side:true, fig:"birdDog", cue:"On hands and knees, reach one arm forward and the opposite leg back. Pause, return." },
+  { name:"Bird dog (3s hold)", g:"core", lv:2, side:true, fig:"birdDog", cue:"Bird dog with a three-second hold at full reach. Back flat as a tabletop." },
+  { name:"Reverse crunch", g:"core", lv:2, fig:"reverseCrunch", cue:"Knees bent up at 90°. Curl your hips off the floor toward your ribs, lower slowly." },
+  { name:"Hollow hold", g:"core", lv:3, type:"hold", fig:"hollowHold", cue:"Lower back glued down, shoulders and legs lifted. Bend your knees to make it easier." },
+  { name:"Mountain climber", g:"core", lv:2, side:true, cue:"High plank, drive one knee toward your chest, switch. Steady pace, hips level." },
+  { name:"Lying leg raise", g:"core", lv:3, cue:"On your back, legs straight, lower them toward the floor only as far as your back stays down." },
+  { name:"Crunch", g:"core", lv:1, cue:"Knees bent, hands by your ears. Curl your shoulders off the floor — a short movement, done slowly." },
+  // Legs
+  { name:"Sit-to-stand squat", g:"legs", lv:1, fig:"squatChair", cue:"Sit back onto a chair, tap it lightly, stand up. Knees over toes, chest proud." },
+  { name:"Bodyweight squat", g:"legs", lv:2, fig:"squat", cue:"Hips back first, then bend the knees. Heels stay down, chest stays up." },
+  { name:"Tempo squat", g:"legs", lv:3, fig:"squat", cue:"Three seconds down, one-second pause, up. Slow is the whole point." },
+  { name:"Assisted split squat", g:"legs", lv:1, side:true, fig:"splitAssist", cue:"One foot forward, one back, a hand on the wall. Drop straight down. Reps per leg." },
+  { name:"Split squat", g:"legs", lv:2, side:true, fig:"split", cue:"Staggered stance, drop the back knee toward the floor, weight on the front foot. Per leg." },
+  { name:"Reverse lunge", g:"legs", lv:3, side:true, fig:"lunge", cue:"Step back and lower, push through the front heel to return. Per leg." },
+  { name:"Step-up", g:"legs", lv:2, side:true, fig:"stepup", cue:"Drive through the heel of the foot on the step. Lower slowly. Per leg." },
+  { name:"Calf raise", g:"legs", lv:1, fig:"calf", cue:"Rise as high as you can, lower all the way. Hold a wall for balance." },
+  { name:"Wall sit", g:"legs", lv:2, type:"hold", cue:"Back flat on the wall, slide down until your knees are near 90°. Hold." },
+  // Glutes & hips
+  { name:"Glute bridge", g:"glutes", lv:1, fig:"bridge", cue:"Feet flat, squeeze your glutes to lift your hips into a straight ramp." },
+  { name:"Glute bridge (2s hold)", g:"glutes", lv:2, fig:"bridge", cue:"Glute bridge with a two-second squeeze at the top." },
+  { name:"Single-leg glute bridge", g:"glutes", lv:3, side:true, fig:"bridgeOne", cue:"One foot down, the other leg lifted. Keep the hips level. Per leg." },
+  { name:"Hip hinge", g:"glutes", lv:1, fig:"hinge", cue:"Push your hips back like closing a car door with them. Back flat, knees soft." },
+  { name:"Hip hinge (slow)", g:"glutes", lv:2, fig:"hinge", cue:"Hip hinge at a slow three-second tempo each way." },
+  { name:"Single-leg deadlift", g:"glutes", lv:3, side:true, fig:"sldl", cue:"Hinge on one leg, the other reaching back. Back and lifted leg in one line. Per leg." },
+];
+
+/* Ids are slugs of the name; the plan and old logs find moves by name. */
+const slugOf = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+EXERCISES.forEach(e => { e.id = slugOf(e.name); e.type = e.type || "reps"; });
+const EX = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
+const exByName = name => EX[slugOf(name || "")] || null;
+const groupLabel = k => (GROUPS.find(g => g.k === k) || {}).label || k;
+/* A sensible starting target when a move is added without one. */
+const defaultReps = e => e.type === "hold" ? (e.lv >= 3 ? 20 : 30) : (e.side ? 8 : 10);
 
 function sessionSummary(week, dayIdx) {
   const s = session(week, dayIdx);
@@ -755,6 +911,9 @@ const blank = () => ({
   habits: {},        // 'YYYY-MM-DD': {moved:bool, slept:bool}
   food: {},          // 'YYYY-MM-DD': {veg, protein, water, cooked, out}
   foodGoals: {},     // per-metric overrides of the FOOD defaults
+  routines: [],      // {id, name, moves:[{ex, sets, reps}]} — your own workouts
+  swaps: {},         // 'A:2': exercise id — plan moves you've replaced
+  profile: {},       // {goals:[...], targetKg, set:bool}
 });
 
 /* Anything the user would be upset to lose. Used to refuse writes that
@@ -868,7 +1027,8 @@ function saveRun() {
   if (!R) { clearRun(); return; }
   try {
     localStorage.setItem(RUNKEY, JSON.stringify({
-      week: R.s.week, dayIdx: R.s.dayIdx, i: R.i, done: R.done,
+      week: R.s.week, dayIdx: R.s.dayIdx, routineId: R.s.routineId || null,
+      i: R.i, done: R.done, reps: R.reps, kg: R.kg,
       startedAt: R.startedAt, rest: R.rest,
       timer: R.timer ? { at: R.timer.at, left: R.timer.left,
                          endsAt: R.timer.endsAt, over: R.timer.over } : null,
@@ -880,10 +1040,15 @@ function clearRun() { try { localStorage.removeItem(RUNKEY); } catch (e) {} }
 function pendingRun() {
   try {
     const p = JSON.parse(localStorage.getItem(RUNKEY) || "null");
-    if (!p || typeof p.week !== "number" || typeof p.dayIdx !== "number") return null;
-    if (!(p.startedAt > 0)) return null;
+    if (!p || !(p.startedAt > 0)) return null;
+    if (!runSessionOf(p)) return null;
     return p;
   } catch (e) { return null; }
+}
+/* The session a saved run belongs to: a plan day, or one of your workouts. */
+function runSessionOf(p) {
+  if (p.routineId) return routineSession(p.routineId);
+  return typeof p.week === "number" && typeof p.dayIdx === "number" ? session(p.week, p.dayIdx) : null;
 }
 
 /* Plan position advances with completed plan sessions, not the calendar. */
@@ -1062,6 +1227,19 @@ function renderToday() {
     html += `</div>`;
   }
 
+  if ((S.routines || []).length) html += `<h2>Your workouts</h2>${routinesHTML(true)}`;
+
+  // Goals: a nudge to set them once, then a daily tip drawn from them.
+  const tip = goalTip();
+  if (tip) html += `<div class="tip-card"><span class="eyebrow">Today's focus</span><p>${esc(tip)}</p></div>`;
+  else if (!(S.profile && S.profile.set)) html += `<div class="tip-card">
+      <span class="eyebrow">Make it yours</span>
+      <p>Set your goals and Groundwork tailors the plan to them.</p>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn soft sm" onclick="openProfile()">Set my goals</button>
+        <button class="btn ghost sm" onclick="dismissGoalPrompt()">Not now</button>
+      </div></div>`;
+
   // Habits. Eating used to be a yes/no here; the Food tab measures it
   // properly now, so a vague "Ate well" toggle would just contradict it.
   html += `<h2>Today's basics</h2><div class="habits">
@@ -1122,7 +1300,7 @@ function offerResume() {
   if (!p) return;
   // A session from yesterday is not one you're still in the middle of.
   if (Date.now() - p.startedAt > 12 * 3600 * 1000) { clearRun(); return; }
-  const s = session(p.week, p.dayIdx);
+  const s = runSessionOf(p);
   const ago = Math.max(1, Math.round((Date.now() - p.startedAt) / 60000));
   const doneSets = Object.values(p.done || {}).reduce((a, b) => a + b, 0);
 
@@ -1130,7 +1308,7 @@ function offerResume() {
     <div class="grab"></div>
     <h3>You were partway through</h3>
     <p class="sub" style="margin-bottom:18px">
-      ${esc(s.title)} — week ${p.week}, day ${p.dayIdx + 1}. Started ${ago} minute${
+      ${esc(s.title)}${s.custom ? "" : ` — week ${p.week}, day ${p.dayIdx + 1}`}. Started ${ago} minute${
         ago === 1 ? "" : "s"} ago${doneSets ? `, ${doneSets} set${doneSets === 1 ? "" : "s"} logged` : ""}.
     </p>
     <div class="btn-row">
@@ -1143,9 +1321,9 @@ function resumeRun() {
   const p = pendingRun();
   closeSheet();
   if (!p) return;
-  const s = session(p.week, p.dayIdx);
+  const s = runSessionOf(p);
   R = { s, i: Math.min(p.i || 0, (s.moves ? s.moves.length : 1) - 1),
-        done: p.done || {}, startedAt: p.startedAt,
+        done: p.done || {}, reps: p.reps || {}, kg: p.kg || {}, startedAt: p.startedAt,
         timer: null, running: false, rest: p.rest || null };
 
   if (s.type === "cardio") {
@@ -1485,9 +1663,17 @@ let sessTick = null;   // 1s heartbeat that runs for the whole session
 
 function startRunner(week, dayIdx) {
   const s = session(week, dayIdx);
-  R = { s, i: 0, done: {}, startedAt: Date.now(),
+  R = { s, i: 0, done: {}, reps: {}, kg: {}, startedAt: Date.now(),
         timer: null, running: false, rest: null };
   if (s.type === "cardio") R.timer = buildCardioTimer(s.cardio);
+  showRunner();
+}
+function startRoutine(id) {
+  const s = routineSession(id);
+  if (!s || !s.moves.length) { alert("Add some exercises to this workout first."); return; }
+  closeSheet();
+  R = { s, i: 0, done: {}, reps: {}, kg: {}, startedAt: Date.now(),
+        timer: null, running: false, rest: null };
   showRunner();
 }
 
@@ -1614,15 +1800,18 @@ function drawRunner() {
   let html = `<div class="run-top">
       <button class="x" onclick="closeRunner()">✕ Close</button>
       <span class="run-clock"><i></i><span id="sessElapsed">${hms(elapsedSec())}</span></span>
-      <span class="run-step">Week ${s.week} · Day ${s.dayIdx + 1}</span>
+      <span class="run-step">${s.custom ? esc(s.title) : `Week ${s.week} · Day ${s.dayIdx + 1}`}</span>
     </div>`;
 
   if (s.type === "strength") {
     const m = s.moves[R.i];
     const doneSets = R.done[R.i] || 0;
+    const got = R.reps[R.i] || [], u = m.hold ? "s" : "";
+    const last = exHistory(m.ex).pop();
     html += `<div class="run-step" style="margin-bottom:8px">Move ${R.i+1} of ${s.moves.length}${m.finisher ? " · Finisher" : ""}</div>
       <div class="run-name">${esc(m.name)}</div>
       <p class="run-target">${m.sets} sets × ${m.hold ? m.reps + " seconds" : m.reps + " reps"}</p>
+      ${last ? `<p class="run-last">Last time (${fmtDate(last.date)}): ${esc(fmtSets(last.sets, last.hold))}</p>` : ""}
       <p class="run-cue">${esc(m.cue)}</p>
       ${m.fig ? `<button class="btn soft sm" style="margin:-8px 0 22px"
           onclick="demoCurrentMove()">Show me how</button>` : ""}`;
@@ -1634,8 +1823,26 @@ function drawRunner() {
     html += `<div class="setgrid">` +
       Array.from({length: m.sets}, (_, i) =>
         `<button class="setbtn${i < doneSets ? " done" : ""}" onclick="toggleSet(${i})">
-           <span class="sl">Set ${i+1}</span>${m.hold ? m.reps + "s" : m.reps}
+           <span class="sl">Set ${i+1}</span>${i < doneSets && got[i] != null ? got[i] : m.reps}${u}
          </button>`).join("") + `</div>`;
+
+    // Tapping a set logs the target; this is where you say what you actually did.
+    if (doneSets) html += `<div class="adj">
+        <span>Set ${doneSets} — ${m.hold ? "seconds" : "reps"} done</span>
+        <span class="stepper">
+          <button onclick="adjReps(-1)" aria-label="One less">−</button>
+          <b>${got[doneSets - 1] != null ? got[doneSets - 1] : m.reps}</b>
+          <button onclick="adjReps(1)" aria-label="One more">+</button>
+        </span>
+      </div>`;
+    html += `<div class="adj">
+        <span>Extra weight <small>backpack, bottles</small></span>
+        <span class="stepper">
+          <button onclick="adjKg(-1)" aria-label="Less weight">−</button>
+          <b>${R.kg[R.i] ? fmtKg(R.kg[R.i]) : "none"}</b>
+          <button onclick="adjKg(1)" aria-label="More weight">+</button>
+        </span>
+      </div>`;
 
     if (R.rest) {
       const left = restLeft();
@@ -1738,8 +1945,24 @@ function toggleSet(i) {
   const cur = R.done[R.i] || 0;
   const marking = (i + 1 !== cur);
   R.done[R.i] = marking ? i + 1 : i;           // tap the last done set to undo it
+  // Keep one rep count per done set; newly done sets start at the target.
+  const target = R.s.moves[R.i].reps, got = (R.reps[R.i] || []).slice(0, R.done[R.i]);
+  while (got.length < R.done[R.i]) got.push(target);
+  R.reps[R.i] = got;
   if (navigator.vibrate) navigator.vibrate(8);
   if (marking) startRest(); else R.rest = null;
+  drawRunner();
+}
+function adjReps(d) {
+  const got = R.reps[R.i], n = R.done[R.i] || 0;
+  if (!got || !n) return;
+  got[n - 1] = Math.max(0, Math.min(999, got[n - 1] + d));
+  drawRunner();
+}
+/* Steps of 2.5 lb or 1 kg, stored in kg like body weight. */
+function adjKg(d) {
+  const step = metric() ? 1 : toStoreW(2.5);
+  R.kg[R.i] = Math.max(0, Math.round(((R.kg[R.i] || 0) + d * step) * 1000) / 1000);
   drawRunner();
 }
 function moveStep(d) {
@@ -1883,13 +2106,16 @@ function finishRun() {
   const s = R.s;
   const mins = Math.max(1, Math.round((Date.now() - R.startedAt) / 60000));
   const w = {
-    id: uid(), date: today(), type: s.type, title: s.title,
-    planWeek: s.week, planDay: s.dayIdx, duration: mins, note: "",
+    id: uid(), date: today(), type: s.type, title: s.title, duration: mins, note: "",
   };
+  // Only plan days move the plan forward; your own workouts are logged beside it.
+  if (s.custom) w.routineId = s.routineId;
+  else { w.planWeek = s.week; w.planDay = s.dayIdx; }
   if (s.type === "strength") {
     w.moves = s.moves.map((m, i) => ({
-      name: m.name, target: m.sets, done: R.done[i] || 0,
+      name: m.name, ex: m.ex, target: m.sets, done: R.done[i] || 0,
       reps: m.reps, hold: m.hold,
+      sets: (R.reps[i] || []).slice(0, R.done[i] || 0).map(r => ({ reps: r, kg: R.kg[i] || 0 })),
     }));
   } else {
     // Timed work is the truth; fall back to wall-clock if the timer never ran.
@@ -1902,13 +2128,19 @@ function finishRun() {
   save();
   endRunner();
 
-  const wk = currentWeek();
-  celebrate(s, wk);
+  celebrate(s, newRecords(w));
 }
 
-function celebrate(s, wk) {
+function celebrate(s, prs) {
   const done = planDone();
-  let msg = "Logged. That's one more than yesterday.";
+  let msg = s.custom ? "Logged. Your plan is right where you left it."
+                     : "Logged. That's one more than yesterday.";
+  if (s.custom) {
+    openSheet(`<div class="grab"></div><h3>Workout complete</h3>
+      <p class="sub" style="margin-bottom:${prs.length ? 12 : 20}px">${esc(msg)}</p>${prHTML(prs)}
+      <button class="btn" onclick="closeSheet(); go('today')">Done</button>`);
+    return;
+  }
   if (done === 1)  msg = "First session done. The hardest one is behind you.";
   if (done === 3)  msg = "Week 1 complete. This is the part most people never reach.";
   if (done === 9)  msg = "Three weeks in. Next week you start jogging.";
@@ -1917,10 +2149,14 @@ function celebrate(s, wk) {
   openSheet(`
     <div class="grab"></div>
     <h3>Session complete</h3>
-    <p class="sub" style="margin-bottom:20px">${esc(msg)}</p>
+    <p class="sub" style="margin-bottom:${prs.length ? 12 : 20}px">${esc(msg)}</p>${prHTML(prs)}
     <button class="btn" onclick="closeSheet(); go('today')">Done</button>
   `);
 }
+
+const prHTML = prs => prs.length ? `<div class="prs">
+    <p class="demo-h" style="margin-bottom:8px">New personal records</p>
+    <ul class="demo-list">${prs.map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>` : "";
 
 /* ═══════════════════════════════════════════════════════════════════════
    7b. MOVEMENT DEMONSTRATIONS
@@ -1957,6 +2193,13 @@ const FIG = {
     b: { hd:[86,74], sh:[78,79], hip:[54,83], kn:[34,89], an:[20,77], el:[89,85], wr:[76,92] },
     watch: ["Straight line from head to knees — hips stay in line, don't pike up.",
             "Put a cushion under your knees if the floor is hard."],
+  },
+  pushFull: {
+    props: [{ t:"floor" }],
+    a: { hd:[86,62], sh:[77,68], hip:[48,77], kn:[30,84], an:[12,90], el:[77,80], wr:[77,92] },
+    b: { hd:[88,77], sh:[79,81], hip:[49,85], kn:[31,88], an:[12,91], el:[87,86], wr:[77,92] },
+    watch: ["Rigid from head to heels — squeeze your glutes so your hips don't sag.",
+            "Can't get all the reps? Finish the set on your knees rather than with bad form."],
   },
 
   /* ── Squat family ─────────────────────────────────────────────────── */
@@ -2676,6 +2919,156 @@ function cookedRecipe(i) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
+   7d. EXERCISES & RECORDS
+
+   Records come from the log itself, never stored separately, so deleting
+   a workout can't leave a stale PR behind. Sessions logged before per-set
+   reps existed count as having hit their target on every set done.
+   ══════════════════════════════════════════════════════════════════════ */
+
+const exIdOf = m => m.ex || slugOf(m.name || "");
+function setsOf(m) {
+  if (Array.isArray(m.sets)) return m.sets;
+  return Array.from({ length: m.done || 0 }, () => ({ reps: m.reps || 0, kg: 0 }));
+}
+function bestOf(sets) {
+  return { top: Math.max(0, ...sets.map(s => s.reps || 0)),
+           total: sets.reduce((a, s) => a + (s.reps || 0), 0),
+           kg: Math.max(0, ...sets.map(s => s.kg || 0)) };
+}
+
+/* Every logged session of one exercise, oldest first. */
+function exHistory(id, excludeId) {
+  const out = [];
+  S.workouts.forEach(w => {
+    if (w.id === excludeId || !w.moves) return;
+    w.moves.forEach(m => {
+      if (exIdOf(m) !== id) return;
+      const sets = setsOf(m);
+      if (sets.length) out.push({ date: w.date, sets, hold: !!m.hold });
+    });
+  });
+  return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
+
+function records(id, excludeId) {
+  const r = { top: 0, total: 0, kg: 0, n: 0 };
+  exHistory(id, excludeId).forEach(h => {
+    const b = bestOf(h.sets);
+    r.top = Math.max(r.top, b.top); r.total = Math.max(r.total, b.total);
+    r.kg = Math.max(r.kg, b.kg); r.n++;
+  });
+  return r;
+}
+
+/* What a just-finished workout beat. A first-ever session sets the bar
+   rather than breaking it, so it isn't announced as a record. */
+function newRecords(w) {
+  const out = [];
+  (w.moves || []).forEach(m => {
+    const id = exIdOf(m), sets = setsOf(m);
+    if (!sets.length) return;
+    const prev = records(id, w.id);
+    if (!prev.n) return;
+    const b = bestOf(sets), unit = m.hold ? "s" : " reps";
+    if (b.kg > prev.kg) out.push(`${m.name}: heaviest yet, ${fmtKg(b.kg)}`);
+    else if (b.top > prev.top) out.push(`${m.name}: best set, ${b.top}${unit}`);
+    else if (b.total > prev.total) out.push(`${m.name}: most in a session, ${b.total}${unit}`);
+  });
+  return out;
+}
+
+const fmtKg = kg => `${Math.round(toDisplayW(kg) * 2) / 2} ${wUnit()}`;
+const fmtSets = (sets, hold) => sets.map(s =>
+  `${s.reps}${hold ? "s" : ""}${s.kg ? ` @ ${fmtKg(s.kg)}` : ""}`).join(", ");
+const LEVELS = ["", "Easier", "Moderate", "Harder"];
+
+/* ── Library ────────────────────────────────────────────────────────── */
+
+let libPick = null;              // set while choosing a move for something
+let libState = { q: "", g: "" };
+
+function openLibrary(pick, title) {
+  libPick = pick || null;
+  libState = { q: "", g: (pick && pick.group) || "" };
+  openSheet(`
+    <div class="grab"></div>
+    <h3>${esc(title || "Exercise library")}</h3>
+    <input class="in" id="libQ" placeholder="Search ${EXERCISES.length} exercises" autocomplete="off"
+      oninput="libState.q=this.value; drawLibList()">
+    <div class="chips" id="libChips"></div>
+    <div id="libList"></div>
+    <button class="btn ghost" style="margin-top:14px" onclick="${
+      pick && pick.back ? "libBack()" : "closeSheet()"}">${pick && pick.back ? "Back" : "Close"}</button>`);
+  drawLibList();
+}
+function libGroup(g) { libState.g = libState.g === g ? "" : g; drawLibList(); }
+function libBack() { const p = libPick; libPick = null; if (p && p.back) p.back(); }
+
+/* Redraws the list only, so the search box keeps focus while typing. */
+function drawLibList() {
+  $("#libChips").innerHTML = GROUPS.map(g =>
+    `<button class="chip${libState.g === g.k ? " on" : ""}" onclick="libGroup('${g.k}')">${g.label}</button>`).join("");
+  const q = libState.q.trim().toLowerCase();
+  const list = EXERCISES.filter(e => (!libState.g || e.g === libState.g)
+    && (!q || e.name.toLowerCase().includes(q) || groupLabel(e.g).toLowerCase().includes(q)));
+  $("#libList").innerHTML = list.length ? `<ul class="ex-list" style="margin:0">${list.map(e => {
+    const r = records(e.id);
+    const meta = r.n ? `best ${r.top}${e.type === "hold" ? "s" : ""}` : LEVELS[e.lv];
+    return `<li><button class="ex-row" onclick="libChoose('${e.id}')">
+      <span class="n">${esc(e.name)}<small>${esc(groupLabel(e.g))}${e.side ? " · per side" : ""}</small></span>
+      <span class="r">${esc(meta)}</span>
+      ${e.fig ? `<span class="howdot" aria-hidden="true">?</span>` : ""}
+    </button></li>`; }).join("")}</ul>`
+    : `<p class="empty" style="padding:24px 0">No exercises match.</p>`;
+}
+
+function libChoose(id) {
+  if (libPick) { const p = libPick; libPick = null; p.fn(id); }
+  else showExercise(id, true);
+}
+
+/* One exercise: how to do it, your records, your history. */
+function showExercise(id, fromLib) {
+  const e = EX[id];
+  if (!e) return;
+  const hist = exHistory(id), r = records(id), u = e.type === "hold" ? "s" : "";
+  const recent = hist.slice(-8).reverse();
+  openSheet(`
+    <div class="grab"></div>
+    <h3>${esc(e.name)}</h3>
+    <p class="card-meta" style="margin:-8px 0 12px">${esc(groupLabel(e.g))} · ${LEVELS[e.lv]}${
+      e.type === "hold" ? " · timed hold" : ""}${e.side ? " · per side" : ""}</p>
+    <p class="demo-cue">${esc(e.cue)}</p>
+    ${e.fig ? `<button class="btn soft sm" style="margin:-6px 0 18px" onclick="showDemo('${e.fig}', EX['${id}'].name, EX['${id}'].cue, 'Got it')">Show me how</button>` : ""}
+    ${r.n ? `<div class="tiles" style="margin-bottom:16px">
+        <div class="tile"><div class="v">${r.top}${u}</div><div class="l">best set</div></div>
+        <div class="tile"><div class="v">${r.total}${u}</div><div class="l">best session</div></div>
+        <div class="tile"><div class="v">${r.kg ? fmtKg(r.kg) : r.n}</div><div class="l">${r.kg ? "heaviest" : "sessions"}</div></div>
+      </div>
+      ${hist.length >= 2 ? exSparkHTML(hist) : ""}
+      <p class="demo-h">Recent sessions</p>
+      <ul class="demo-list" style="list-style:none;padding:0">${recent.map(h =>
+        `<li><b>${fmtDate(h.date)}</b> — ${esc(fmtSets(h.sets, h.hold))}</li>`).join("")}</ul>`
+    : `<p class="card-meta" style="margin-bottom:18px">No sessions logged yet. Your records show up here once you do.</p>`}
+    <button class="btn ghost" onclick="${fromLib ? "openLibrary()" : "closeSheet()"}">${fromLib ? "Back to library" : "Close"}</button>`);
+}
+
+/* Best set per session, as a small line — is it going up? */
+function exSparkHTML(hist) {
+  const pts = hist.slice(-20).map(h => bestOf(h.sets).top);
+  const W = 300, H = 56, P = 6, lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1;
+  const X = i => P + i * (W - 2 * P) / Math.max(1, pts.length - 1);
+  const Y = v => H - P - (v - lo) / span * (H - 2 * P);
+  const d = pts.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(" ");
+  return `<p class="demo-h">Best set, last ${pts.length} sessions</p>
+    <svg viewBox="0 0 ${W} ${H}" class="spark" role="img" aria-label="Best set from ${pts[0]} to ${pts[pts.length-1]}">
+      <path d="${d}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="${X(pts.length-1).toFixed(1)}" cy="${Y(pts[pts.length-1]).toFixed(1)}" r="3.5" fill="var(--series)"/>
+    </svg>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
    8. FREE LOGGING
    ══════════════════════════════════════════════════════════════════════ */
 
@@ -2694,10 +3087,44 @@ function demoCurrentMove() {
   const m = R && R.s.moves && R.s.moves[R.i];
   if (m && m.fig) showDemo(m.fig, m.name, m.cue, "Back to the set");
 }
+/* A plan move: how to do it, your records, and the option to swap it
+   for something you'd rather do (same muscle group offered first). */
 function demoMove(week, dayIdx, i) {
   const s = session(week, dayIdx);
   const m = s.moves && s.moves[i];
-  if (m && m.fig) showDemo(m.fig, m.name, m.cue);
+  if (!m) return;
+  const r = records(m.ex), u = m.hold ? "s" : "";
+  openSheet(`
+    <div class="grab"></div>
+    <h3>${esc(m.name)}</h3>
+    <p class="card-meta" style="margin:-8px 0 12px">${m.sets} × ${m.reps}${u}${
+      m.swapped ? " · swapped in by you" : ""}${r.n ? ` · best set ${r.top}${u}` : ""}</p>
+    <p class="demo-cue">${esc(m.cue)}</p>
+    <div class="btn-row" style="flex-wrap:wrap">
+      ${m.fig ? `<button class="btn soft sm" onclick="demoPlanFig(${week},${dayIdx},${i})">Show me how</button>` : ""}
+      <button class="btn ghost sm" onclick="showExercise('${m.ex}')">Records &amp; history</button>
+    </div>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="btn ghost" onclick="swapMove(${week},${dayIdx},${i})">Swap exercise</button>
+      ${m.swapped ? `<button class="btn ghost" onclick="unswapMove('${m.slot}')">Use plan's move</button>` : ""}
+    </div>
+    <p class="card-meta" style="margin-top:8px">A swap replaces this move in every week of the plan.</p>
+    <button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Close</button>`);
+}
+function demoPlanFig(week, dayIdx, i) {
+  const m = session(week, dayIdx).moves[i];
+  showDemo(m.fig, m.name, m.cue);
+}
+function swapMove(week, dayIdx, i) {
+  const m = session(week, dayIdx).moves[i];
+  openLibrary({ group: m.group, back: () => demoMove(week, dayIdx, i), fn: id => {
+    S.swaps[m.slot] = id;
+    save(); render(); demoMove(week, dayIdx, i);
+  }}, `Swap ${m.name}`);
+}
+function unswapMove(slot) {
+  delete S.swaps[slot];
+  save(); closeSheet(); render();
 }
 
 function openLogWorkout() {
@@ -2758,7 +3185,9 @@ function openLogWeight() {
   openSheet(`
     <div class="grab"></div>
     <h3>Log your weight</h3>
-    <p class="sub" style="margin-bottom:18px">No goal, no target — just the trend.
+    <p class="sub" style="margin-bottom:18px">${S.profile && S.profile.targetKg
+      ? `Target: ${toDisplayW(S.profile.targetKg).toFixed(1)} ${wUnit()}. Watch the trend, not the day.`
+      : "No goal, no target — just the trend."}
       Weigh in at the same time of day for a cleaner line.</p>
     <label class="f"><span>Date</span>
       <input class="in" type="date" id="gDate" value="${today()}" max="${today()}"></label>
@@ -2885,7 +3314,10 @@ function renderProgress() {
   // Weekly minutes
   if (w.length >= 2) html += `<h2>Minutes per week</h2><div class="card">${weeklyChartHTML()}</div>`;
 
+  html += recordsHTML();
+
   // Longest jog milestone
+  const jogStart = html.length;
   const jogs = w.filter(x => x.planWeek && x.planDay === 1 && CARDIO[x.planWeek]);
   if (jogs.length) {
     const best = Math.max(...jogs.map(x => {
@@ -2904,11 +3336,38 @@ function renderProgress() {
     }
   }
 
+  // Training to run further? The jog card goes to the top.
+  if (goalsOf().includes("cardio") && html.length > jogStart) {
+    const jog = html.slice(jogStart);
+    html = jog + html.slice(0, jogStart);
+  }
+
   const fc = foodChartsHTML();
   if (fc) html += `<h2>Eating</h2><div class="card">${fc}</div>`;
 
   $("#progressBody").innerHTML = html;
   wireCharts();
+}
+
+/* ── Personal records: every exercise you've logged, most recent first ── */
+function recordsHTML() {
+  const seen = new Map();
+  S.workouts.slice().sort((a, b) => a.date < b.date ? 1 : -1).forEach(w =>
+    (w.moves || []).forEach(m => {
+      const id = exIdOf(m);
+      if (!seen.has(id) && setsOf(m).length) seen.set(id, { name: m.name, hold: !!m.hold, date: w.date });
+    }));
+  if (!seen.size) return "";
+  const rows = [...seen.entries()].slice(0, 12).map(([id, x]) => {
+    const r = records(id), u = x.hold ? "s" : "";
+    return `<li><button class="ex-row" onclick="showExercise('${id}')">
+      <span class="n">${esc(EX[id] ? EX[id].name : x.name)}<small>last ${fmtDate(x.date)} · ${r.n} session${r.n === 1 ? "" : "s"}</small></span>
+      <span class="r">${x.hold ? `${r.top}s` : `${r.top} reps`}${r.kg ? ` · max ${fmtKg(r.kg)}` : ""}</span>
+    </button></li>`;
+  }).join("");
+  return `<h2>Personal records</h2><div class="card">
+    <p class="card-meta" style="margin-bottom:4px">Best set for each exercise. Tap one for its history.</p>
+    <ul class="ex-list" style="margin:0">${rows}</ul></div>`;
 }
 
 /* ── Heatmap: 12 weeks × 7 days, sequential blue in four bins ─────────── */
@@ -2982,7 +3441,8 @@ function weightChartHTML() {
   const pts = S.weights.slice(-60);
   const W = 320, H = 130, PL = 34, PR = 40, PT = 12, PB = 22;
   const vals = pts.map(p => toDisplayW(p.kg));
-  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const goal = S.profile && S.profile.targetKg ? toDisplayW(S.profile.targetKg) : null;
+  let lo = Math.min(...vals, goal ?? Infinity), hi = Math.max(...vals, goal ?? -Infinity);
   const span = hi - lo || 1;
   lo -= span * .25; hi += span * .25;
   const t0 = parseISO(pts[0].date).getTime();
@@ -3007,6 +3467,9 @@ function weightChartHTML() {
       ${ticks.map(t => `<line x1="${PL}" x2="${W-PR}" y1="${t.y.toFixed(1)}" y2="${t.y.toFixed(1)}"
           stroke="var(--grid)" stroke-width="1"/>
         <text class="tick" x="${PL-7}" y="${(t.y+3.5).toFixed(1)}" text-anchor="end">${t.v.toFixed(t.dp)}</text>`).join("")}
+      ${goal != null ? `<line x1="${PL}" x2="${W-PR}" y1="${Y(goal).toFixed(1)}" y2="${Y(goal).toFixed(1)}"
+          stroke="var(--ink-2)" stroke-width="1.2" stroke-dasharray="4 4"/>
+        <text class="tick" x="${W-PR+4}" y="${(Y(goal)+3.5).toFixed(1)}">goal</text>` : ""}
       <path d="${area}" fill="var(--series)" opacity=".10"/>
       <path d="${d}" fill="none" stroke="var(--series)" stroke-width="2"
         stroke-linejoin="round" stroke-linecap="round"/>
@@ -3022,7 +3485,8 @@ function weightChartHTML() {
     </div>
     <p class="card-meta" style="margin-top:10px">
       ${delta === 0 ? "No change" : (delta < 0 ? "Down " : "Up ") + Math.abs(delta).toFixed(1) + " " + wUnit()}
-      since ${fmtDate(pts[0].date)}.</p>
+      since ${fmtDate(pts[0].date)}.${goal != null ? ` ${Math.abs(last - goal) < 0.25 ? "Goal reached."
+        : `${Math.abs(last - goal).toFixed(1)} ${wUnit()} to your goal.`}` : ""}</p>
     ${tableToggle("wTbl")}
     <div id="wTbl" hidden>
       <table class="data"><thead><tr><th>Date</th><th class="num">${wUnit()}</th></tr></thead>
@@ -3216,9 +3680,191 @@ function wireCharts() {
    11. PLAN OVERVIEW
    ══════════════════════════════════════════════════════════════════════ */
 
+/* ── Your own workouts ──────────────────────────────────────────────── */
+
+function routinesHTML(compact) {
+  const rs = S.routines || [];
+  if (!rs.length && compact) return "";
+  return `<div class="card">${rs.length ? `<ul class="ex-list" style="margin:0 0 ${compact ? 0 : 12}px">${rs.map(r =>
+    `<li class="rt">
+      <button class="ex-row" onclick="${compact ? `startRoutine('${r.id}')` : `openBuilder('${r.id}')`}">
+        <span class="n">${esc(r.name)}<small>${r.moves.length} exercise${r.moves.length === 1 ? "" : "s"} · ${
+          esc([...new Set(r.moves.map(m => EX[m.ex] && groupLabel(EX[m.ex].g)).filter(Boolean))].join(", ") || "empty")}</small></span>
+        <span class="r">${compact ? "Start ›" : "Edit ›"}</span>
+      </button></li>`).join("")}</ul>`
+    : `<p class="card-meta" style="margin-bottom:12px">Build your own sessions from the exercise library —
+        for extra days, or to train something the plan doesn't.</p>`}
+    ${compact ? "" : `<div class="btn-row">
+      <button class="btn soft sm" onclick="openBuilder()">+ New workout</button>
+      <button class="btn ghost sm" onclick="openLibrary()">Exercise library</button>
+    </div>`}
+  </div>`;
+}
+
+let draft = null;   // the workout being edited
+
+function openBuilder(id) {
+  const r = id && S.routines.find(x => x.id === id);
+  draft = r ? JSON.parse(JSON.stringify(r)) : { id: null, name: "", moves: [] };
+  drawBuilder();
+}
+
+function drawBuilder() {
+  const d = draft;
+  openSheet(`
+    <div class="grab"></div>
+    <h3>${d.id ? "Edit workout" : "New workout"}</h3>
+    <label class="f"><span>Name</span>
+      <input class="in" id="bName" value="${esc(d.name)}" placeholder="e.g. Chest & core blast"
+        oninput="draft.name=this.value" maxlength="40"></label>
+    ${d.moves.length ? `<div class="bmoves">${d.moves.map((m, i) => {
+      const e = EX[m.ex], hold = e.type === "hold";
+      return `<div class="bmove">
+        <div class="bm-top">
+          <span class="bm-n">${esc(e.name)}<small>${esc(groupLabel(e.g))}${e.side ? " · per side" : ""}</small></span>
+          <button class="bm-x" onclick="bMove(${i},'up')" aria-label="Move up"${i ? "" : " disabled"}>↑</button>
+          <button class="bm-x" onclick="bMove(${i},'del')" aria-label="Remove">×</button>
+        </div>
+        <div class="bm-row">
+          <span class="stepper sm"><button onclick="bMove(${i},'sets',-1)">−</button><b>${m.sets}</b><button onclick="bMove(${i},'sets',1)">+</button></span>
+          <span class="bm-l">sets of</span>
+          <span class="stepper sm"><button onclick="bMove(${i},'reps',-1)">−</button><b>${m.reps}</b><button onclick="bMove(${i},'reps',1)">+</button></span>
+          <span class="bm-l">${hold ? "sec" : "reps"}</span>
+        </div>
+      </div>`; }).join("")}</div>`
+    : `<p class="card-meta" style="margin:4px 0 14px">No exercises yet.</p>`}
+    <button class="btn soft" onclick="bAdd()">+ Add exercise</button>
+    <div class="btn-row" style="margin-top:12px">
+      <button class="btn" onclick="saveBuilder()">Save</button>
+      <button class="btn ghost" onclick="closeSheet()">Cancel</button>
+    </div>
+    ${d.id ? `<div class="btn-row" style="margin-top:8px">
+      <button class="btn ghost" onclick="saveBuilder(true)">Save &amp; start</button>
+      <button class="btn ghost danger" onclick="deleteRoutine()">Delete</button>
+    </div>` : ""}`);
+}
+
+function bAdd() {
+  openLibrary({ back: drawBuilder, fn: id => {
+    draft.moves.push({ ex: id, sets: 3, reps: defaultReps(EX[id]) });
+    drawBuilder();
+  }}, "Add an exercise");
+}
+
+function bMove(i, what, d) {
+  const ms = draft.moves, m = ms[i];
+  if (what === "del") ms.splice(i, 1);
+  else if (what === "up" && i > 0) [ms[i - 1], ms[i]] = [ms[i], ms[i - 1]];
+  else if (what === "sets") m.sets = Math.max(1, Math.min(10, m.sets + d));
+  else if (what === "reps") {
+    const step = EX[m.ex].type === "hold" ? 5 : 1;
+    m.reps = Math.max(step, Math.min(300, m.reps + d * step));
+  }
+  drawBuilder();
+}
+
+function saveBuilder(start) {
+  const d = draft;
+  d.name = d.name.trim();
+  if (!d.name) { alert("Give the workout a name."); return; }
+  if (!d.moves.length) { alert("Add at least one exercise."); return; }
+  if (d.id) S.routines = S.routines.map(r => r.id === d.id ? d : r);
+  else { d.id = uid(); S.routines.push(d); }
+  save(); closeSheet(); render();
+  if (start) startRoutine(d.id);
+}
+
+function deleteRoutine() {
+  if (!confirm(`Delete "${draft.name}"? Workouts you've already logged with it stay in your history.`)) return;
+  S.routines = S.routines.filter(r => r.id !== draft.id);
+  save(); closeSheet(); render();
+}
+
+/* ── Goals & profile ────────────────────────────────────────────────────
+   Goals change real things (see session()) rather than just decorating a
+   screen, and each one says what it changes so nothing is a mystery.  */
+
+const GOALS = [
+  { k:"tone", label:"Tone chest & core", does:"Keeps the chest & core finisher on Strength A.",
+    tip:"Toning is muscle plus less fat. Don't skip the finisher, and hit your protein today." },
+  { k:"lose", label:"Lose fat", does:"Shows how far you are from your target weight, and keeps food front and centre.",
+    tip:"Fat loss happens mostly in the kitchen: protein and veg first, water with every meal." },
+  { k:"strength", label:"Get stronger", does:"Adds a set to every main strength move from week 4.",
+    tip:"Beat last time by one rep on any set — the runner shows what you did last session." },
+  { k:"cardio", label:"Run further", does:"Puts your longest jog first on the Progress tab.",
+    tip:"Jog slow enough to talk. Going easy is how the distance builds." },
+];
+
+const goalsOf = () => (S.profile && S.profile.goals) || [];
+
+function profileCardHTML() {
+  const g = goalsOf(), t = S.profile && S.profile.targetKg;
+  return `<h2>My goals</h2><div class="card">
+    ${g.length ? `<div class="goal-tags">${g.map(k =>
+        `<span class="goal-tag">${esc((GOALS.find(x => x.k === k) || {}).label || k)}</span>`).join("")}</div>
+      ${t ? `<p class="card-meta" style="margin:10px 0 0">Target weight: ${toDisplayW(t).toFixed(1)} ${wUnit()}</p>` : ""}`
+    : `<p class="card-meta">Tell Groundwork what you're working toward and it tailors the plan to it.</p>`}
+    <button class="btn ${g.length ? "ghost" : "soft"} sm" style="margin-top:12px" onclick="openProfile()">${
+      g.length ? "Edit goals" : "Set my goals"}</button>
+  </div>`;
+}
+
+let profDraft = null;
+
+function openProfile() {
+  const p = S.profile || {};
+  profDraft = { goals: [...(p.goals || [])],
+                target: p.targetKg ? toDisplayW(p.targetKg).toFixed(1) : "" };
+  drawProfile();
+}
+function drawProfile() {
+  const last = S.weights.length ? S.weights[S.weights.length - 1] : null;
+  openSheet(`
+    <div class="grab"></div>
+    <h3>What are you working toward?</h3>
+    <p class="sub" style="margin-bottom:14px">Pick any that fit. Each one changes something real.</p>
+    <div class="goal-pick">${GOALS.map(g => `
+      <button class="gp${profDraft.goals.includes(g.k) ? " on" : ""}" onclick="toggleGoal('${g.k}')"
+        aria-pressed="${profDraft.goals.includes(g.k)}">
+        <span class="gp-t">${esc(g.label)}</span><span class="gp-d">${esc(g.does)}</span>
+      </button>`).join("")}</div>
+    <label class="f" style="margin-top:14px"><span>Target weight (${wUnit()}) — optional</span>
+      <input class="in" type="number" id="pTarget" inputmode="decimal" step="0.1" min="1"
+        value="${esc(profDraft.target)}" oninput="profDraft.target=this.value"
+        placeholder="${last ? toDisplayW(last.kg).toFixed(1) : ""}"></label>
+    <div class="btn-row">
+      <button class="btn" onclick="saveProfile()">Save</button>
+      <button class="btn ghost" onclick="closeSheet()">Cancel</button>
+    </div>`);
+}
+function toggleGoal(k) {
+  const g = profDraft.goals;
+  profDraft.goals = g.includes(k) ? g.filter(x => x !== k) : [...g, k];
+  drawProfile();
+}
+function saveProfile() {
+  const t = parseFloat(profDraft.target);
+  S.profile = Object.assign({}, S.profile, {
+    goals: profDraft.goals, targetKg: t > 0 ? toStoreW(t) : null, set: true });
+  save(); closeSheet(); render();
+}
+function dismissGoalPrompt() {
+  S.profile = Object.assign({}, S.profile, { set: true });
+  save(); render();
+}
+
+/* One tip for today from your goals, rotating by date so it isn't the
+   same sentence every morning. */
+function goalTip() {
+  const g = goalsOf();
+  if (!g.length) return null;
+  const d = parseISO(today()), n = Math.floor(d / 86400000);
+  return GOALS.find(x => x.k === g[n % g.length]).tip;
+}
+
 function renderPlan() {
   const cw = currentWeek();
-  let html = "";
+  let html = `${profileCardHTML()}<h2 style="margin-top:18px">My workouts</h2>${routinesHTML(false)}`;
   PHASES.forEach(p => {
     html += `<div class="phase">
       <h2 style="margin-top:18px">${p.name} · weeks ${p.weeks[0]}–${p.weeks[p.weeks.length-1]}</h2>
