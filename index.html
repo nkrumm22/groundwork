@@ -145,11 +145,12 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: u
               border: 1px solid var(--border); border-radius: 14px;
               padding: 12px; margin-bottom: 16px; }
 .figure { display: block; width: 100%; max-width: 260px; height: auto; margin: 0 auto; }
-.figure .trunk, .figure .limb { stroke: var(--series); fill: none; }
-.figure .trunk { stroke-width: 5; }
-.figure .limb  { stroke-width: 3.8; }
-.figure .fig-head { fill: var(--series); }
-.figure .fig-far  { opacity: .32; }
+.figure .bp { fill: #6a747b; }
+.figure .bp.far { fill: #30373c; }
+.figure .bp.hot { fill: var(--series); }
+.figure .bp.hot.far { fill: #1b7a45; }
+.figure.bad .bp { fill: #b8564d; }
+.figure.bad .bp.far { fill: #4a2724; }
 .demo-tag { position: absolute; right: 13px; top: 13px; font-size: 11.5px;
             color: var(--muted); letter-spacing: .01em; }
 .demo-cue { font-size: 15px; color: var(--ink-2); line-height: 1.55; margin: 0 0 20px; }
@@ -522,7 +523,20 @@ h2::before { content: ""; display: inline-block; width: 6px; height: 6px; border
 .timer .clock { font-weight: 250; color: var(--series); text-shadow: var(--glow-text); }
 .sheet { background: var(--raised); border-top: 1px solid rgba(57,245,138,.25);
          box-shadow: 0 -10px 40px rgba(0,0,0,.6); }
-.figure .trunk, .figure .limb { filter: drop-shadow(0 0 4px rgba(57,245,138,.5)); }
+.figure { max-width: 290px; }
+.figure .bp.hot:not(.far) { filter: drop-shadow(0 0 3px rgba(57,245,138,.55)); }
+.demo-tag.bad { color: #ff6b5e; font-weight: 700; }
+.demo-stage.is-bad { border-color: rgba(255,107,94,.45); }
+.demo-seg { margin-bottom: 12px; }
+.tempo { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 12px; margin: -4px 0 18px; }
+.tempo-t { min-height: 28px; }
+.tempo-t b { display: block; line-height: 1.2; font-size: 20px; font-weight: 800; color: var(--series); text-shadow: var(--glow-text); margin-right: 8px; }
+.tempo-t span { display: block; font-size: 13.5px; color: var(--ink-2); margin-top: 1px; }
+.tempo-bar { grid-column: 1 / -1; display: block; height: 4px; border-radius: 2px; background: var(--grid); overflow: hidden; }
+.tempo-bar i { display: block; height: 100%; width: 0; background: var(--series); box-shadow: var(--glow-text); }
+.works { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+.work { padding: 5px 11px; border-radius: 999px; background: var(--series-soft); color: var(--series);
+        font-size: 13px; font-weight: 600; border: 1px solid rgba(57,245,138,.22); }
 .in { background: var(--plane); }
 .prs { border: 1px solid rgba(57,245,138,.3); }
 .tip { background: var(--raised); box-shadow: 0 6px 20px rgba(0,0,0,.6); }
@@ -2658,7 +2672,7 @@ function propBox(p) {
 function figViewBox(f) {
   let x0 = 100, y0 = 100, x1 = 0, y1 = 0;
   const eat = (x, y) => { x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y); };
-  [f.a, f.b].forEach(p => {
+  [f.a, f.b, ...(f.bad ? [poseOf(f, "a", true), poseOf(f, "b", true)] : [])].forEach(p => {
     if (!p) return;
     const q = fullPose(p);
     JOINTS.forEach(k => { if (q[k]) eat(q[k][0], q[k][1]); });
@@ -2666,7 +2680,7 @@ function figViewBox(f) {
   });
   (f.props || []).forEach(pr => { const b = propBox(pr); eat(b[0], b[1]); eat(b[2], b[3]); });
 
-  const pad = 4;
+  const pad = 7;
   x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
   const minH = 52;
   if (y1 - y0 < minH) {
@@ -2676,117 +2690,369 @@ function figViewBox(f) {
   return `${x0.toFixed(1)} ${y0.toFixed(1)} ${(x1-x0).toFixed(1)} ${(y1-y0).toFixed(1)}`;
 }
 
-function figureMarkup(id) {
+/* ── Demo details: tempo verbs, muscles worked, and a common mistake ────
+   effort "ba" (default): A→B is the slow lowering, B→A the push.
+   effort "ab": A→B is the effort (bridges, rows, crunches), B→A lowers.
+   effort "alt": alternating sides at a steady pace.
+   face "l": the figure's front faces left (planks), which flips the feet.
+   bad: joints that differ in the mistake, merged over the good poses.  */
+const PUSH_SAG = { title:"Sagging hips",
+  note:"Your hips drop toward the floor and your lower back takes the strain. Squeeze your glutes and brace like a plank." };
+const DEMO = {
+  pushWall:    { verbs:["Lower","Push"], works:["chest","shoulders","triceps"],
+                 bad:{ ...PUSH_SAG, title:"Hips sagging toward the wall", a:{ hip:[42,57], kn:[33,75] }, b:{ hip:[47,57], kn:[35,75] } } },
+  pushIncline: { verbs:["Lower","Push"], works:["chest","shoulders","triceps"],
+                 bad:{ ...PUSH_SAG, a:{ hip:[42,74], kn:[28,82] }, b:{ hip:[46,77], kn:[30,83] } } },
+  pushKnee:    { verbs:["Lower","Push"], works:["chest","shoulders","triceps"],
+                 bad:{ ...PUSH_SAG, a:{ hip:[52,84] }, b:{ hip:[54,88] } } },
+  pushFull:    { verbs:["Lower","Push"], works:["chest","shoulders","triceps","core"],
+                 bad:{ ...PUSH_SAG, a:{ hip:[48,82], kn:[30,87] }, b:{ hip:[50,89], kn:[31,90] } } },
+  decline:     { verbs:["Lower","Push"], works:["chest","shoulders","triceps"],
+                 bad:{ ...PUSH_SAG, a:{ hip:[48,76], kn:[30,70] }, b:{ hip:[50,84], kn:[31,74] } } },
+  pike:        { verbs:["Lower","Push"], works:["shoulders","triceps"] },
+  plankUpDown: { verbs:["Press up","Lower"], effort:"ab", face:"l", works:["shoulders","triceps","core"] },
+  bearHold:    { works:["core","shoulders","quads"] },
+  squat:       { verbs:["Sit back","Stand"], works:["quads","glutes"],
+                 bad:{ title:"Knees forward, heels up",
+                       note:"Your knees shoot past your toes and your heels lift, loading the knees. Sit your hips back like there's a chair behind you.",
+                       b:{ hd:[58,30], sh:[52,40], hip:[38,62], kn:[60,74], an:[48,90], el:[62,46], wr:[72,46] } } },
+  squatChair:  { verbs:["Sit back","Stand"], works:["quads","glutes"] },
+  split:       { verbs:["Drop down","Drive up"], works:["quads","glutes"] },
+  splitAssist: { verbs:["Drop down","Drive up"], works:["quads","glutes"] },
+  lunge:       { verbs:["Step back","Drive up"], works:["quads","glutes"],
+                 bad:{ title:"Front knee past your toes",
+                       note:"Leaning forward drives the front knee past your toes. Step back further and drop straight down, torso upright.",
+                       b:{ hd:[58,27], sh:[54,38], hip:[46,58], kn2:[64,70], an2:[56,92] } } },
+  bulgarian:   { verbs:["Drop down","Drive up"], works:["quads","glutes"],
+                 bad:{ title:"Front knee too far forward",
+                       note:"With the front foot too close to the couch, the knee drives past your toes. Hop the foot further out and drop straight down.",
+                       b:{ hd:[54,33], sh:[50,44], kn:[62,72] } } },
+  hinge:       { verbs:["Hinge back","Stand tall"], works:["hamstrings","glutes","back"],
+                 bad:{ title:"Squatting instead of hinging",
+                       note:"Bending the knees a lot turns it into a squat. Keep the knees soft and send your hips straight back.",
+                       b:{ hd:[58,34], sh:[52,40], hip:[36,62], kn:[54,72], el:[56,52], wr:[58,62] } } },
+  sldl:        { verbs:["Tip forward","Stand tall"], works:["hamstrings","glutes","core"],
+                 bad:{ title:"Back and leg not in line",
+                       note:"If your chest stays up while the leg drops, it isn't a hinge. Tip forward as one piece, like a see-saw.",
+                       b:{ hd:[64,30], sh:[58,36], kn2:[24,64], an2:[12,76], el:[60,48], wr:[62,60] } } },
+  bridge:      { verbs:["Lift","Lower"], effort:"ab", works:["glutes","hamstrings"],
+                 bad:{ title:"Over-arching",
+                       note:"Driving the hips too high arches your lower back instead of working your glutes. Stop at a straight ramp, ribs down.",
+                       b:{ hip:[48,60], kn:[70,73] } } },
+  bridgeOne:   { verbs:["Lift","Lower"], effort:"ab", works:["glutes","hamstrings"] },
+  hipThrust:   { verbs:["Lift","Lower"], effort:"ab", works:["glutes","hamstrings"],
+                 bad:{ title:"Over-arching",
+                       note:"Pushing past flat arches your lower back. Stop when your body is a flat table, chin tucked, ribs down.",
+                       b:{ hip:[46,64], kn:[66,68] } } },
+  plank:       { face:"l", works:["core","shoulders"],
+                 bad:{ title:"Sagging hips",
+                       note:"Your lower back sags and takes the load instead of your core. Squeeze your glutes and tuck your tailbone slightly.",
+                       a:{ hip:[66,88], kn:[82,88] } } },
+  sidePlankKnee:{ face:"l", works:["core"],
+                 bad:{ title:"Hips dropping", note:"The hips sink toward the floor and your core lets go. Push the floor away and lift until you're straight.",
+                       a:{ hip:[58,78] } } },
+  sidePlank:   { face:"l", works:["core","shoulders"],
+                 bad:{ title:"Hips dropping", note:"The hips sink toward the floor and your core lets go. Push the floor away and lift until you're straight.",
+                       a:{ hip:[58,82], kn:[74,86] } } },
+  deadbug:     { verbs:["Reach","Return"], effort:"ab", works:["core"],
+                 bad:{ title:"Back arching off the floor",
+                       note:"Lowering the leg too far lifts your lower back. Keep it pressed down — shorten the reach if you need to.",
+                       b:{ hip:[54,80] } } },
+  birdDog:     { verbs:["Reach","Return"], effort:"ab", works:["core","back","glutes"],
+                 bad:{ title:"Kicking too high",
+                       note:"Lifting the leg above hip height arches your back. Reach long toward the wall behind you, not up.",
+                       b:{ kn2:[22,56], an2:[8,44] } } },
+  reverseCrunch:{ verbs:["Curl up","Lower"], effort:"ab", works:["core"],
+                 bad:{ title:"Swinging the legs",
+                       note:"Throwing your legs over uses momentum, not your abs. Curl the hips up slowly, then lower under control.",
+                       b:{ hip:[60,76], kn:[48,56], an:[38,40] } } },
+  hollowHold:  { works:["core"] },
+  rowDoor:     { verbs:["Pull","Lower"], effort:"ab", works:["back","biceps"] },
+  rowTable:    { verbs:["Pull","Lower"], effort:"ab", works:["back","biceps"],
+                 bad:{ title:"Hips dropping",
+                       note:"Your hips sink first and the pull turns into a half sit-up. Keep one straight plank from shoulders to heels.",
+                       b:{ hip:[58,80], kn:[76,82] } } },
+  calf:        { verbs:["Rise","Lower"], effort:"ab", works:["calves"],
+                 bad:{ title:"Half reps",
+                       note:"Bouncing through a small range skips the hard part. Rise all the way up, lower all the way down.",
+                       b:{ hd:[44,13], sh:[44,25], hip:[44,49], kn:[45,69], an:[45,85], el:[46,37], wr:[48,49] } } },
+  stepup:      { verbs:["Step up","Lower"], effort:"ab", works:["quads","glutes"] },
+  superman:    { verbs:["Lift","Lower"], effort:"ab", works:["back","glutes"],
+                 bad:{ title:"Cranking the neck",
+                       note:"Looking up and over-arching pinches your neck and lower back. Lift a few inches, eyes on the floor.",
+                       b:{ hd:[90,68], sh:[74,78], kn:[32,84], an:[14,74] } } },
+  snowAngel:   { verbs:["Sweep","Return"], effort:"ab", works:["back","shoulders"] },
+  yRaise:      { verbs:["Lift","Lower"], effort:"ab", works:["back","shoulders"] },
+  mountainClimber:{ verbs:["Drive","Switch"], effort:"alt", works:["core","shoulders","quads"],
+                 bad:{ title:"Hips piking up",
+                       note:"The hips rise into a pike and your core switches off. Keep a straight plank and drive the knee under you.",
+                       a:{ hip:[50,60], kn:[32,76], kn2:[34,76] }, b:{ hip:[52,58], kn:[60,72], an:[46,84], kn2:[34,76] } } },
+  legRaise:    { verbs:["Lower","Lift"], works:["core"],
+                 bad:{ title:"Lower back lifting",
+                       note:"Taking the legs too low arches your back off the floor. Stop where your back stays down — bend your knees if needed.",
+                       b:{ hip:[50,80] } } },
+  crunch:      { verbs:["Curl up","Lower"], effort:"ab", works:["core"],
+                 bad:{ title:"Pulling on your neck",
+                       note:"Yanking your head forward with your hands strains your neck. Fingertips just touch your ears — curl from the ribs.",
+                       b:{ hd:[37,73], sh:[30,80], el:[38,66], wr:[34,72] } } },
+  bicycle:     { verbs:["Twist","Switch"], effort:"alt", works:["core"] },
+  flutter:     { verbs:["Kick","Switch"], effort:"alt", works:["core"] },
+  vUp:         { verbs:["Fold up","Lower"], effort:"ab", works:["core"] },
+  wallSit:     { works:["quads","glutes"],
+                 bad:{ title:"Feet too close to the wall",
+                       note:"Your knees end up past your toes. Walk your feet out until your shins are vertical.",
+                       a:{ kn:[44,70], an:[36,92] } } },
+  dipBent:     { verbs:["Lower","Press"], works:["triceps","chest","shoulders"] },
+  dipStraight: { verbs:["Lower","Press"], works:["triceps","chest","shoulders"] },
+  donkeyKick:  { verbs:["Kick up","Lower"], effort:"ab", works:["glutes"],
+                 bad:{ title:"Arching the back",
+                       note:"Kicking too high swings your lower back into an arch. Stop when your thigh is level with your back.",
+                       b:{ kn:[22,54], an:[24,34] } } },
+  sideLegRaise:{ verbs:["Lift","Lower"], effort:"ab", works:["glutes","hips"] },
+  highKnees:   { verbs:["Knee up","Switch"], effort:"alt", works:["quads","hips","core","calves"] },
+  inchworm:    { verbs:["Walk out","Walk back"], effort:"ab", works:["hamstrings","shoulders","core"] },
+};
+Object.entries(DEMO).forEach(([k, v]) => { if (FIG[k]) Object.assign(FIG[k], v); });
+
+const MUSCLES = { chest:"Chest", shoulders:"Shoulders", triceps:"Triceps", biceps:"Biceps",
+  back:"Upper back", core:"Core", glutes:"Glutes", hamstrings:"Hamstrings", quads:"Quads",
+  calves:"Calves", hips:"Hips", full:"Full body" };
+/* For moves with no figure, or a figure shared with a move that works
+   something different. */
+const GROUP_WORKS = { chest:["chest","triceps","shoulders"], shoulders:["shoulders"], arms:["biceps","triceps"],
+  back:["back"], core:["core"], legs:["quads","glutes"], glutes:["glutes","hips"], cardio:["full"] };
+const EX_WORKS = {
+  "diamond-push-up":["triceps","chest"], "diamond-knee-push-up":["triceps","chest"],
+  "archer-push-up":["chest","triceps","core"], "towel-curl":["biceps"], "arm-circles":["shoulders"],
+  "sumo-squat":["quads","glutes","hips"], "curtsy-lunge":["glutes","quads"], "jump-squat":["quads","glutes","calves"],
+  "russian-twist":["core"], "fire-hydrant":["glutes","hips"], "clamshell":["glutes","hips"],
+  "cossack-squat":["quads","glutes","hips"], "skater-hop":["glutes","quads"], "jumping-jacks":["full"],
+  "burpee":["full"], "step-back-burpee":["full"], "plank-shoulder-tap":["shoulders","core"],
+  "frog-pump":["glutes"], "superman-hold":["back","glutes"], "single-leg-calf-raise":["calves"],
+};
+function worksOf(e, figId) {
+  if (e && EX_WORKS[e.id]) return EX_WORKS[e.id];
+  const f = FIG[(e && e.fig) || figId];
+  return (f && f.works) || (e && GROUP_WORKS[e.g]) || [];
+}
+const worksText = w => w.map(k => MUSCLES[k] || k).join(" · ");
+
+/* ── Renderer: a filled body rather than a stick figure ─────────────────
+   Every part is a tapered capsule between two joints (or a circle), drawn
+   back to front. Parts that do the work are lit in the accent colour.   */
+const SEGS = [
+  { k:"thigh2", a:"hip", b:"kn2", r:[4.2,3.1], far:1, m:["quads","hamstrings"] },
+  { k:"shin2",  a:"kn2", b:"an2", r:[2.9,2.0], far:1, m:["calves"] },
+  { k:"foot2",  a:"an2", b:"toe2", r:[1.9,1.3], far:1 },
+  { k:"upper2", a:"sh",  b:"el2", r:[3.0,2.4], far:1, m:["triceps","biceps"] },
+  { k:"fore2",  a:"el2", b:"wr2", r:[2.3,1.8], far:1 },
+  { k:"hand2",  c:"wr2", r:2.2, far:1 },
+  { k:"abs",    a:"mid", b:"hip", r:[5.0,5.6], m:["core","back"] },
+  { k:"chest",  a:"sh",  b:"mid", r:[6.0,5.0], m:["chest","back"] },
+  { k:"neck",   a:"sh",  b:"nk",  r:[2.6,2.3] },
+  { k:"head",   c:"hd",  r:6.2 },
+  { k:"glute",  c:"hip", r:5.4, m:["glutes","hips"] },
+  { k:"thigh",  a:"hip", b:"kn",  r:[4.4,3.2], m:["quads","hamstrings"] },
+  { k:"shin",   a:"kn",  b:"an",  r:[3.0,2.1], m:["calves"] },
+  { k:"foot",   a:"an",  b:"toe", r:[2.0,1.4] },
+  { k:"delt",   c:"sh",  r:3.7, m:["shoulders"] },
+  { k:"upper",  a:"sh",  b:"el",  r:[3.1,2.5], m:["triceps","biceps"] },
+  { k:"fore",   a:"el",  b:"wr",  r:[2.4,1.9] },
+  { k:"hand",   c:"wr",  r:2.3 },
+];
+const SEG_BY = Object.fromEntries(SEGS.map(s => [s.k, s]));
+
+/* A pose, optionally with the common mistake merged over it. */
+function poseOf(f, k, bad) {
+  const base = f[k] || f.a;
+  if (!bad || !f.bad) return base;
+  return Object.assign({}, base, f.bad[k] || (f.b ? {} : f.bad.a) || {});
+}
+
+function figureMarkup(id, works, bad) {
   const f = FIG[id];
   if (!f) return "";
-  const L = (n, cls) => `<line class="${cls}" data-j="${n}" stroke-linecap="round"/>`;
-  return `<svg viewBox="${figViewBox(f)}" class="figure" data-fig="${id}" role="img"
+  const W = new Set(works || f.works || []), all = W.has("full");
+  const hot = s => !bad && s.m && (all || s.m.some(m => W.has(m)));
+  return `<svg viewBox="${figViewBox(f)}" class="figure${bad ? " bad" : ""}" data-fig="${id}" role="img"
       aria-label="Animated demonstration of the movement">
     <g class="fig-props">${(f.props||[]).map(propSVG).join("")}</g>
-    <g class="fig-far">${L("thigh2","limb")}${L("shin2","limb")}${L("upper2","limb")}${L("fore2","limb")}</g>
-    <g class="fig-near">
-      ${L("spine","trunk")}${L("thigh","limb")}${L("shin","limb")}${L("upper","limb")}${L("fore","limb")}${L("foot","limb")}
-      <circle class="fig-head" r="6.5"/>
-    </g>
+    ${SEGS.map(s => {
+      const cls = `bp${s.far ? " far" : ""}${hot(s) ? " hot" : ""}`;
+      return s.c ? `<circle class="${cls}" data-s="${s.k}" r="${s.r}"/>` : `<path class="${cls}" data-s="${s.k}"/>`;
+    }).join("")}
   </svg>`;
 }
 
-function setFigurePose(svg, pose) {
-  const set = (n, p1, p2) => {
-    const el = svg.querySelector(`[data-j="${n}"]`);
-    if (!el) return;
-    // A limb with no coordinates would otherwise draw as a round cap at the
-    // origin — a stray dot in the corner of the frame.
-    if (!p1 || !p2) { el.style.display = "none"; return; }
-    el.style.display = "";
-    el.setAttribute("x1", p1[0]); el.setAttribute("y1", p1[1]);
-    el.setAttribute("x2", p2[0]); el.setAttribute("y2", p2[1]);
-  };
-  set("spine",  pose.sh,  pose.hip);  set("foot",  pose.an,  pose.toe);
-  set("thigh",  pose.hip, pose.kn);   set("shin",  pose.kn,  pose.an);
-  set("upper",  pose.sh,  pose.el);   set("fore",  pose.el,  pose.wr);
-  set("thigh2", pose.hip, pose.kn2);  set("shin2", pose.kn2, pose.an2);
-  set("upper2", pose.sh,  pose.el2);  set("fore2", pose.el2, pose.wr2);
-  const h = svg.querySelector(".fig-head");
-  if (h && pose.hd) { h.setAttribute("cx", pose.hd[0]); h.setAttribute("cy", pose.hd[1]); }
+function capsule(p, q, r1, r2) {
+  const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy) || 0.001;
+  const nx = -dy / L, ny = dx / L, n = v => v.toFixed(2);
+  return `M${n(p[0]+nx*r1)} ${n(p[1]+ny*r1)}L${n(q[0]+nx*r2)} ${n(q[1]+ny*r2)}` +
+         `A${r2} ${r2} 0 0 0 ${n(q[0]-nx*r2)} ${n(q[1]-ny*r2)}` +
+         `L${n(p[0]-nx*r1)} ${n(p[1]-ny*r1)}A${r1} ${r1} 0 0 0 ${n(p[0]+nx*r1)} ${n(p[1]+ny*r1)}Z`;
 }
 
-/* Lowering is deliberately slower than lifting — that's the tempo we want
-   them copying, and it's where most of the benefit lives. */
-const CYCLE = [
-  { to: 1, ms: 2600 },   // lower
-  { to: 1, ms: 260  },   // pause at the bottom
-  { to: 0, ms: 1100 },   // lift
-  { to: 0, ms: 420  },   // pause at the top
-];
+/* Joints the drawing needs beyond the ones a pose names: mid-torso, neck,
+   and feet (perpendicular to the shin, toes toward the figure's front). */
+function bodyPoints(pose, f) {
+  const P = Object.assign({}, pose);
+  const mix = (a, b, t) => [a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t];
+  if (P.sh && P.hip) P.mid = mix(P.sh, P.hip, .5);
+  if (P.sh && P.hd)  P.nk  = mix(P.sh, P.hd, .55);
+  const foot = (kn, an) => {
+    if (!kn || !an) return null;
+    const dx = an[0] - kn[0], dy = an[1] - kn[1], L = Math.hypot(dx, dy) || 1;
+    const u = f.face === "l" ? [-dy / L, dx / L] : [dy / L, -dx / L];
+    return [an[0] + u[0] * 6, an[1] + u[1] * 6];
+  };
+  P.toe2 = P.toe && P.an && P.an2 ? [P.an2[0] + P.toe[0] - P.an[0], P.an2[1] + P.toe[1] - P.an[1]] : foot(P.kn2, P.an2);
+  if (!P.toe) P.toe = foot(P.kn, P.an);
+  return P;
+}
+
+function setFigurePose(svg, pose) {
+  const f = FIG[svg.dataset.fig] || {};
+  const P = bodyPoints(pose, f);
+  const parts = svg._parts || (svg._parts = Array.from(svg.querySelectorAll("[data-s]")));
+  parts.forEach(el => {
+    const s = SEG_BY[el.dataset.s];
+    if (s.c) {
+      const p = P[s.c];
+      if (!p) { el.style.display = "none"; return; }
+      el.style.display = "";
+      el.setAttribute("cx", p[0].toFixed(2)); el.setAttribute("cy", p[1].toFixed(2));
+    } else {
+      const a = P[s.a], b = P[s.b];
+      // A part with no coordinates would otherwise draw at the origin.
+      if (!a || !b) { el.style.display = "none"; return; }
+      el.style.display = "";
+      el.setAttribute("d", capsule(a, b, s.r[0], s.r[1]));
+    }
+  });
+}
+
+/* ── Tempo: the animation is timed like the rep should be, and a caption
+   says what to do and when to breathe. Slow motion doubles every phase. */
+function demoPhases(f, slow) {
+  const k = slow ? 2 : 1, v = f.verbs || ["Lower", "Push up"];
+  if (f.hold) return [
+    { to:0, ms:3000*k, label:"Hold", sub:"Breathe in" },
+    { to:0, ms:3000*k, label:"Hold", sub:"Breathe out" } ];
+  if (f.effort === "alt") return [
+    { to:1, ms:900*k, label:v[0], sub:"Steady breathing" },
+    { to:0, ms:900*k, label:v[1], sub:"Steady breathing" } ];
+  if (f.effort === "ab") return [
+    { to:1, ms:1100*k, label:v[0], sub:"Breathe out" },
+    { to:1, ms:700*k,  label:"Squeeze", sub:"Hold it a beat" },
+    { to:0, ms:2400*k, label:v[1], sub:"Breathe in · slowly" },
+    { to:0, ms:400*k,  label:"Reset", sub:"" } ];
+  return [
+    { to:1, ms:2600*k, label:v[0], sub:"Breathe in · slowly, 3 seconds" },
+    { to:1, ms:300*k,  label:"Pause", sub:"" },
+    { to:0, ms:1100*k, label:v[1], sub:"Breathe out" },
+    { to:0, ms:450*k,  label:"Reset", sub:"" } ];
+}
+function tempoText(f) {
+  const v = f.verbs || ["Lower", "Push up"];
+  if (f.hold) return "Hold the position and keep breathing — in through the nose, out through the mouth.";
+  if (f.effort === "alt") return `${v[0]}, ${v[1].toLowerCase()} — a steady rhythm, breathing evenly.`;
+  if (f.effort === "ab") return `${v[0]} in about a second while breathing out, squeeze, then ${v[1].toLowerCase()} slowly over 2–3 seconds while breathing in.`;
+  return `${v[0]} slowly over 3 seconds while breathing in, pause, then ${v[1].toLowerCase()} in about a second while breathing out.`;
+}
 
 let figAnim = null;
+let demo = null;     // { id, name, cue, back, exId, mode, slow }
 
-function animateFigures(root) {
+function stopFigures() { if (figAnim) cancelAnimationFrame(figAnim); figAnim = null; }
+
+function runDemo() {
   stopFigures();
-  const svgs = Array.from(root.querySelectorAll("svg.figure"));
-  if (!svgs.length) return;
-  const items = svgs.map(svg => {
-    const f = FIG[svg.dataset.fig];
-    return { svg, f, A: fullPose(f.a), B: fullPose(f.b || f.a) };
-  });
-  items.forEach(it => setFigurePose(it.svg, it.A));
-  if (items.every(it => it.f.hold)) return;      // nothing to animate
-
-  const total = CYCLE.reduce((a, s) => a + s.ms, 0);
-  let start = null;
+  const svg = $("#sheet svg.figure");
+  if (!svg || !demo) return;
+  const f = FIG[demo.id], bad = demo.mode === "bad";
+  const A = fullPose(poseOf(f, "a", bad)), B = fullPose(poseOf(f, "b", bad));
+  const phases = demoPhases(f, demo.slow);
+  const total = phases.reduce((a, p) => a + p.ms, 0);
+  const lab = $("#tempoL"), sub = $("#tempoS"), bar = $("#tempoP");
+  setFigurePose(svg, A);
+  let start = null, shown = null;
   const frame = ts => {
     if (start === null) start = ts;
-    let e = (ts - start) % total, from = 0, t = 0;
-    for (const step of CYCLE) {
-      if (e < step.ms) { t = from + (step.to - from) * (e / step.ms); break; }
-      e -= step.ms; from = step.to; t = step.to;
+    let e = (ts - start) % total, from = 0, t = 0, ph = phases[0], frac = 0;
+    for (const p of phases) {
+      if (e < p.ms) { ph = p; frac = e / p.ms; t = from + (p.to - from) * frac; break; }
+      e -= p.ms; from = p.to;
     }
-    items.forEach(it => {
-      if (it.f.hold) return;
-      setFigurePose(it.svg, lerpPose(it.A, it.B, t));
-    });
+    if (!f.hold) setFigurePose(svg, lerpPose(A, B, t));
+    if (ph !== shown && lab) { lab.textContent = ph.label; sub.textContent = ph.sub; shown = ph; }
+    if (bar) bar.style.width = (frac * 100).toFixed(1) + "%";
     figAnim = requestAnimationFrame(frame);
   };
   figAnim = requestAnimationFrame(frame);
 }
 
-function stopFigures() { if (figAnim) cancelAnimationFrame(figAnim); figAnim = null; }
-
 /* ── The demo sheet ─────────────────────────────────────────────────── */
 
-function showDemo(figId, name, cue, back) {
-  const f = FIG[figId];
-  if (!f) return;
+function showDemo(figId, name, cue, back, exId) {
+  if (!FIG[figId]) return;
+  demo = { id: figId, name, cue, back: back || "Got it", exId, mode: "good", slow: false };
+  drawDemo();
+}
+
+function drawDemo() {
+  const f = FIG[demo.id], bad = demo.mode === "bad";
+  const works = worksOf(demo.exId ? EX[demo.exId] : null, demo.id);
   // Someone who asked the OS for less motion still deserves the demonstration,
   // so show the two ends of the rep side by side rather than looping.
   const still = !!(window.matchMedia &&
                    window.matchMedia("(prefers-reduced-motion: reduce)").matches) && !f.hold;
   const stage = still
     ? `<div class="demo-two">
-         <figure>${figureMarkup(figId)}<figcaption>Start</figcaption></figure>
-         <figure>${figureMarkup(figId)}<figcaption>Bottom</figcaption></figure>
+         <figure>${figureMarkup(demo.id, works, bad)}<figcaption>Start</figcaption></figure>
+         <figure>${figureMarkup(demo.id, works, bad)}<figcaption>${f.effort === "ab" ? "Top" : "Bottom"}</figcaption></figure>
        </div>`
-    : `${figureMarkup(figId)}
-       <span class="demo-tag">${f.hold ? "Hold this position" : "Slow down, faster up"}</span>`;
+    : `${figureMarkup(demo.id, works, bad)}
+       <span class="demo-tag${bad ? " bad" : ""}">${bad ? "✕ Wrong" : f.hold ? "Hold this position" : "Real tempo"}</span>`;
 
   openSheet(`
     <div class="grab"></div>
-    <h3>${esc(name)}</h3>
-    <div class="demo-stage">${stage}</div>
-    <p class="demo-cue">${esc(cue || "")}</p>
+    <h3>${esc(demo.name)}</h3>
+    ${f.bad ? `<div class="seg demo-seg">
+        <button class="${bad ? "" : "on"}" onclick="demoMode('good')">Right way</button>
+        <button class="${bad ? "on" : ""}" onclick="demoMode('bad')">Common mistake</button>
+      </div>` : ""}
+    <div class="demo-stage${bad ? " is-bad" : ""}">${stage}</div>
+    ${still ? `<p class="demo-cue">${esc(tempoText(f))}</p>`
+      : `<div class="tempo">
+          <div class="tempo-t"><b id="tempoL"></b><span id="tempoS"></span></div>
+          <button class="btn ghost sm tempo-slow" id="tempoSlow" onclick="demoSlow()">${demo.slow ? "Normal speed" : "Slow motion"}</button>
+          <i class="tempo-bar"><i id="tempoP"></i></i>
+        </div>`}
+    ${bad ? `<div class="warn-note"><b>${esc(f.bad.title)}</b><br>${esc(f.bad.note)}</div>`
+          : `<p class="demo-cue">${esc(demo.cue || "")}</p>`}
+    ${works.length ? `<p class="demo-h">Works</p>
+      <div class="works">${works.map(w => `<span class="work">${esc(MUSCLES[w] || w)}</span>`).join("")}</div>` : ""}
     <p class="demo-h">Watch for</p>
     <ul class="demo-list">${(f.watch||[]).map(w => `<li>${esc(w)}</li>`).join("")}</ul>
-    <button class="btn ghost" onclick="closeSheet()">${back || "Got it"}</button>
+    <button class="btn ghost" onclick="closeSheet()">${esc(demo.back)}</button>
   `);
 
   if (still) {
     const svgs = $("#sheet").querySelectorAll("svg.figure");
-    setFigurePose(svgs[0], fullPose(f.a));
-    setFigurePose(svgs[1], fullPose(f.b));
+    setFigurePose(svgs[0], fullPose(poseOf(f, "a", bad)));
+    setFigurePose(svgs[1], fullPose(poseOf(f, "b", bad)));
   } else {
-    animateFigures($("#sheet"));
+    runDemo();
   }
+}
+
+function demoMode(m) { if (demo) { demo.mode = m; drawDemo(); } }
+function demoSlow() {
+  if (!demo) return;
+  demo.slow = !demo.slow;
+  const b = $("#tempoSlow");
+  if (b) b.textContent = demo.slow ? "Normal speed" : "Slow motion";
+  runDemo();
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -3250,8 +3516,9 @@ function showExercise(id, fromLib) {
     <h3>${esc(e.name)}</h3>
     <p class="card-meta" style="margin:-8px 0 12px">${esc(groupLabel(e.g))} · ${LEVELS[e.lv]}${
       e.type === "hold" ? " · timed hold" : ""}${e.side ? " · per side" : ""}</p>
+    ${worksOf(e).length ? `<p class="card-meta" style="margin:-6px 0 12px">Works: ${esc(worksText(worksOf(e)))}</p>` : ""}
     <p class="demo-cue">${esc(e.cue)}</p>
-    ${e.fig ? `<button class="btn soft sm" style="margin:-6px 0 18px" onclick="showDemo('${e.fig}', EX['${id}'].name, EX['${id}'].cue, 'Got it')">Show me how</button>` : ""}
+    ${e.fig ? `<button class="btn soft sm" style="margin:-6px 0 18px" onclick="showDemo('${e.fig}', EX['${id}'].name, EX['${id}'].cue, 'Got it', '${id}')">Show me how</button>` : ""}
     ${r.n ? `<div class="tiles" style="margin-bottom:16px">
         <div class="tile"><div class="v">${r.top}${u}</div><div class="l">best set</div></div>
         <div class="tile"><div class="v">${r.total}${u}</div><div class="l">best session</div></div>
@@ -3296,7 +3563,7 @@ function closeSheet() {
    through an onclick attribute, which would break on apostrophes. */
 function demoCurrentMove() {
   const m = R && R.s.moves && R.s.moves[R.i];
-  if (m && m.fig) showDemo(m.fig, m.name, m.cue, "Back to the set");
+  if (m && m.fig) showDemo(m.fig, m.name, m.cue, "Back to the set", m.ex);
 }
 /* A plan move: how to do it, your records, and the option to swap it
    for something you'd rather do (same muscle group offered first). */
@@ -3324,7 +3591,7 @@ function demoMove(week, dayIdx, i) {
 }
 function demoPlanFig(week, dayIdx, i) {
   const m = session(week, dayIdx).moves[i];
-  showDemo(m.fig, m.name, m.cue);
+  showDemo(m.fig, m.name, m.cue, null, m.ex);
 }
 function swapMove(week, dayIdx, i) {
   const m = session(week, dayIdx).moves[i];
