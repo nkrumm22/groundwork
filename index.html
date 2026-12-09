@@ -11,77 +11,38 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Groundwork">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#fcfcfb" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1a1a19" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#060708">
 
 <style>
 /* ── Design tokens ──────────────────────────────────────────────────────────
-   Chart colors come from a validated palette: one blue for series, a blue
-   light→dark ramp for the heatmap. Text never wears a data color.          */
+   Always dark, one electric-green accent. Text on the accent is near-black
+   (green is bright), and the glow is reserved for things you can act on or
+   just achieved, so it still means something.                            */
 :root {
-  color-scheme: light;
-  --surface:      #fcfcfb;
-  --plane:        #f9f9f7;
-  --raised:       #ffffff;
-  --ink:          #0b0b0b;
-  --ink-2:        #52514e;
-  --muted:        #898781;
-  --grid:         #e1e0d9;
-  --axis:         #c3c2b7;
-  --border:       rgba(11,11,11,.10);
-  --series:       #2a78d6;
-  --series-soft:  rgba(42,120,214,.10);
-  --good:         #006300;
-  --warn:         #fab219;
-  /* sequential blue ramp — heatmap bins */
-  --seq-0:  #e6e5df;
-  --seq-1:  #b7d3f6;
-  --seq-2:  #5598e7;
-  --seq-3:  #256abf;
-  --shadow: 0 1px 2px rgba(11,11,11,.05), 0 4px 16px rgba(11,11,11,.04);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --surface:      #1a1a19;
-    --plane:        #0d0d0d;
-    --raised:       #232321;
-    --ink:          #ffffff;
-    --ink-2:        #c3c2b7;
-    --muted:        #898781;
-    --grid:         #2c2c2a;
-    --axis:         #383835;
-    --border:       rgba(255,255,255,.10);
-    --series:       #3987e5;
-    --series-soft:  rgba(57,135,229,.14);
-    --good:         #0ca30c;
-    --seq-0:  #2c2c2a;
-    --seq-1:  #184f95;
-    --seq-2:  #2a78d6;
-    --seq-3:  #86b6ef;
-    --shadow: none;
-  }
-}
-:root[data-theme="dark"] {
   color-scheme: dark;
-  --surface:      #1a1a19;
-  --plane:        #0d0d0d;
-  --raised:       #232321;
-  --ink:          #ffffff;
-  --ink-2:        #c3c2b7;
-  --muted:        #898781;
-  --grid:         #2c2c2a;
-  --axis:         #383835;
-  --border:       rgba(255,255,255,.10);
-  --series:       #3987e5;
-  --series-soft:  rgba(57,135,229,.14);
-  --good:         #0ca30c;
-  --seq-0:  #2c2c2a;
-  --seq-1:  #184f95;
-  --seq-2:  #2a78d6;
-  --seq-3:  #86b6ef;
+  --plane:        #060708;
+  --surface:      #101215;
+  --raised:       #171a1e;
+  --ink:          #f3f7f4;
+  --ink-2:        #b3bcb7;
+  --muted:        #78827d;
+  --grid:         #1f2326;
+  --axis:         #2e3438;
+  --border:       rgba(255,255,255,.07);
+  --series:       #39f58a;
+  --series-soft:  rgba(57,245,138,.11);
+  --on-accent:    #03140a;
+  --glow:         0 0 0 1px rgba(57,245,138,.35), 0 0 22px rgba(57,245,138,.28);
+  --glow-text:    0 0 18px rgba(57,245,138,.45);
+  --good:         #39f58a;
+  --warn:         #ffc53d;
+  /* sequential green ramp — heatmap bins */
+  --seq-0:  #252a2e;
+  --seq-1:  #114a2b;
+  --seq-2:  #1d9e55;
+  --seq-3:  #5dffa6;
   --shadow: none;
 }
 
@@ -133,7 +94,7 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: u
 .btn {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   width: 100%; min-height: 52px; padding: 14px 18px;
-  background: var(--series); color: #fff;
+  background: var(--series); color: var(--on-accent);
   border-radius: 13px; font-size: 16px; font-weight: 600;
   transition: transform .08s ease, opacity .15s ease;
 }
@@ -218,7 +179,7 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: u
   font-size: 14px; color: transparent; transition: all .15s ease;
 }
 .habit.on { background: var(--series-soft); border-color: transparent; color: var(--ink); }
-.habit.on .dot { background: var(--series); border-color: var(--series); color: #fff; }
+.habit.on .dot { background: var(--series); border-color: var(--series); color: var(--on-accent); }
 
 /* ── Food ───────────────────────────────────────────────────────────── */
 .fm { background: var(--surface); border: 1px solid var(--border);
@@ -277,7 +238,7 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: u
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 6px; }
 .chip { padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border);
         background: var(--plane); font-size: 13.5px; color: var(--ink-2); }
-.chip.on { background: var(--series); border-color: transparent; color: #fff; }
+.chip.on { background: var(--series); border-color: transparent; color: var(--on-accent); }
 .spark { width: 100%; height: 56px; display: block; margin: 0 0 16px; }
 .stepper { display: inline-flex; align-items: center; gap: 8px; }
 .stepper button { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border);
@@ -299,7 +260,7 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: u
 .bm-x:disabled { opacity: .3; }
 .bm-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .bm-l { font-size: 13.5px; color: var(--muted); }
-.btn.danger { color: #c4402f; }
+.btn.danger { color: #ff6b5e; }
 .goal-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .goal-tag { padding: 6px 11px; border-radius: 999px; background: var(--series-soft);
             color: var(--series); font-size: 13.5px; font-weight: 550; }
@@ -426,7 +387,7 @@ table.data td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .wk .chev { color: var(--muted); font-size: 15px; }
 
 /* ── Modal / sheet ──────────────────────────────────────────────────────── */
-#veil { position: fixed; inset: 0; background: rgba(11,11,11,.45); z-index: 50;
+#veil { position: fixed; inset: 0; background: rgba(0,0,0,.66); z-index: 50;
         display: none; align-items: flex-end; justify-content: center; }
 #veil.on { display: flex; }
 .sheet {
@@ -461,7 +422,7 @@ textarea.in { min-height: 74px; resize: vertical; }
   flex: 1; padding: 11px 8px; border-radius: 11px; border: 1px solid var(--border);
   font-size: 14px; font-weight: 550; color: var(--ink-2); background: var(--plane);
 }
-.seg button.on { background: var(--series); color: #fff; border-color: transparent; }
+.seg button.on { background: var(--series); color: var(--on-accent); border-color: transparent; }
 
 /* ── Workout runner ─────────────────────────────────────────────────────── */
 #runner { position: fixed; inset: 0; background: var(--plane); z-index: 60; display: none;
@@ -491,8 +452,8 @@ textarea.in { min-height: 74px; resize: vertical; }
   display: flex; flex-direction: column; align-items: center; gap: 3px;
 }
 .setbtn .sl { font-size: 10.5px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-.setbtn.done { background: var(--series); color: #fff; border-color: transparent; }
-.setbtn.done .sl { color: rgba(255,255,255,.75); }
+.setbtn.done { background: var(--series); color: var(--on-accent); border-color: transparent; }
+.setbtn.done .sl { color: rgba(3,20,10,.65); }
 
 /* ── Session clock & rest timer ─────────────────────────────────────── */
 .run-clock { display: flex; align-items: center; gap: 7px;
@@ -524,6 +485,47 @@ textarea.in { min-height: 74px; resize: vertical; }
 .gap-h { font-size: 15.5px; font-weight: 620; margin: 0 0 6px; letter-spacing: -.01em; }
 .gap-b { font-size: 14px; color: var(--ink-2); line-height: 1.5; margin: 0 0 15px; }
 
+
+/* ── Neon skin ─────────────────────────────────────────────────────────
+   Layered last so it reads as one place: bolder type, glowing primary
+   actions, accent-lit numbers, and a lit edge on the card that matters. */
+body { background:
+  radial-gradient(120% 60% at 50% -10%, rgba(57,245,138,.07), transparent 60%) fixed,
+  var(--plane); }
+h1 { font-size: 30px; font-weight: 800; letter-spacing: -.035em; }
+h2 { color: var(--ink-2); font-weight: 700; letter-spacing: .09em; font-size: 12px; }
+h2::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+             background: var(--series); box-shadow: var(--glow-text); margin: 0 8px 1px 0;
+             vertical-align: middle; }
+.card, .tile, .fm, .wk, .habit, .tip-card, .bmove, .gp {
+  background: linear-gradient(180deg, rgba(255,255,255,.025), rgba(255,255,255,0)) , var(--surface); }
+.card, .plan-card { border-radius: 20px; }
+.btn { font-weight: 750; letter-spacing: .01em; border-radius: 15px; box-shadow: var(--glow); }
+.btn.sm { border-radius: 12px; }
+.btn.ghost, .btn.soft { box-shadow: none; }
+.btn.soft { border: 1px solid rgba(57,245,138,.22); }
+.btn:active { transform: scale(.97); }
+.tile .v { font-weight: 800; letter-spacing: -.035em; }
+.tile:first-child .v { color: var(--series); text-shadow: var(--glow-text); }
+.hero { font-weight: 800; color: var(--series); text-shadow: var(--glow-text); }
+.plan-card { position: relative; overflow: hidden;
+  background: radial-gradient(140% 90% at 100% 0%, rgba(57,245,138,.14), transparent 55%), var(--surface);
+  border-color: rgba(57,245,138,.28); }
+.plan-title { font-size: 25px; font-weight: 800; letter-spacing: -.03em; }
+.eyebrow { font-weight: 750; letter-spacing: .1em; text-shadow: var(--glow-text); }
+#tabs { background: rgba(8,9,11,.82); }
+#tabs .tab.on { text-shadow: var(--glow-text); }
+#tabs .tab.on svg { filter: drop-shadow(0 0 6px rgba(57,245,138,.6)); }
+.habit.on, .wk.now, .gp.on { border-color: rgba(57,245,138,.45); }
+.habit.on .dot, .setbtn.done, .chip.on, .seg button.on { box-shadow: var(--glow); }
+.run-name { font-size: 32px; font-weight: 800; letter-spacing: -.035em; }
+.timer .clock { font-weight: 250; color: var(--series); text-shadow: var(--glow-text); }
+.sheet { background: var(--raised); border-top: 1px solid rgba(57,245,138,.25);
+         box-shadow: 0 -10px 40px rgba(0,0,0,.6); }
+.figure .trunk, .figure .limb { filter: drop-shadow(0 0 4px rgba(57,245,138,.5)); }
+.in { background: var(--plane); }
+.prs { border: 1px solid rgba(57,245,138,.3); }
+.tip { background: var(--raised); box-shadow: 0 6px 20px rgba(0,0,0,.6); }
 </style>
 </head>
 <body>
