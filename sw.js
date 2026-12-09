@@ -5,7 +5,7 @@
    Cache-first for icons and the manifest. Everything still works with no
    connection at all. */
 
-const V = "groundwork-v3";
+const V = "groundwork-v4";
 const SHELL = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 // How long a launch waits on the network before opening the cached copy.
@@ -44,7 +44,9 @@ const cachedPage = req =>
 
 self.addEventListener("fetch", e => {
   const req = e.request;
-  if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== "GET" || url.origin !== location.origin) return;
+  if (url.pathname.includes("/api/")) return;   // sync talks to the server live, never from cache
 
   const isPage = req.mode === "navigate" || req.destination === "document"
                  || req.url.endsWith(".html");

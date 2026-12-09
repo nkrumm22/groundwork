@@ -4,3 +4,6 @@ groundwork-backup-*.json
 
 # Scratch copies used for testing/screenshots
 _preview-*.html
+
+# Local sync data from server.py - personal history, never commit it.
+data/

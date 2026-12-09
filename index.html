@@ -407,6 +407,12 @@ label.f span { display: block; font-size: 13px; color: var(--ink-2); margin-bott
 }
 .in:focus { outline: 2px solid var(--series); outline-offset: -1px; border-color: transparent; }
 textarea.in { min-height: 74px; resize: vertical; }
+.sync-box { border-top: 1px solid var(--grid); margin-top: 16px; padding-top: 14px; }
+.sync-h { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+.sync-code { font: 600 22px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+             letter-spacing: .06em; text-align: center; padding: 16px 10px; margin: 0 0 16px;
+             border-radius: 12px; background: var(--series-soft); color: var(--series);
+             user-select: all; word-break: break-all; }
 .seg { display: flex; gap: 6px; }
 .seg button {
   flex: 1; padding: 11px 8px; border-radius: 11px; border: 1px solid var(--border);
@@ -534,6 +540,7 @@ textarea.in { min-height: 74px; resize: vertical; }
       </div>
       <button class="btn ghost sm" style="width:100%;margin-top:8px"
         onclick="storagePanel()">Storage &amp; diagnostics</button>
+      <div id="syncBox"></div>
       <p class="card-meta" style="margin-top:12px">
         Your data lives only on this device. Export now and then so a lost phone
         doesn't lose your history.
@@ -819,6 +826,7 @@ function save() {
     localStorage.setItem(KEY, next);
     localStorage.setItem(STAMP, String(Date.now()));
     lastWritten = next;
+    schedulePush();
   } catch (e) {
     alert("Couldn't save - your device may be out of storage.");
   }
@@ -1192,6 +1200,8 @@ async function storagePanel() {
     ["Weigh-ins", String(S.weights.length)],
     ["Food days", String(Object.keys(S.food || {}).length)],
     ["Backup holds", bakInfo],
+    ["Server sync", !syncInfo ? "not available here" : !syncCode() ? "off"
+                    : lsGet(SYNCED) ? `on — last ${agoText(Number(lsGet(SYNCED)))}` : "on — not synced yet"],
     ["Last exported", (() => {
       const e = Number(localStorage.getItem(EXPORTED) || 0);
       if (!e) return "never";
@@ -1216,6 +1226,236 @@ async function storagePanel() {
       ${bak ? `<button class="btn ghost" onclick="restoreBackup()">Restore backup</button>` : ""}
     </div>
     <button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">Close</button>`);
+}
+
+/* ── Sync ────────────────────────────────────────────────────────────────
+   A copy of the whole record on the server, for when the phone clears the
+   app's storage. Only exists where server.py is running (Railway); on a
+   static host the ping fails and none of this shows.
+
+   The sync code is the only key. It's generated here, never typed into a
+   URL, and the server stores data under a hash of it. If the phone wipes
+   everything, the code is wiped too — which is why it's shown to be saved
+   somewhere else, and asked for when the app opens empty.
+
+   Conflicts are last-save-wins by timestamp: this is one person's log,
+   and the server keeps the previous five versions if that ever bites.  */
+
+const SYNC_CODE    = "groundwork.v1.syncCode";
+const SYNCED       = "groundwork.v1.synced";     // last confirmed round trip
+const SYNC_DIRTY   = "groundwork.v1.syncDirty";  // saved locally, not yet confirmed upstream
+const SYNC_SKIPPED = "groundwork.v1.syncSkipped";
+
+let syncInfo = null;       // {persistent} once the server has answered
+let syncTimer = null;
+
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+const syncCode = () => lsGet(SYNC_CODE);
+
+function newSyncCode() {
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // no 0/O or 1/I to misread
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(b, n => abc[n % 32]).join("").match(/.{4}/g).join("-");
+}
+/* Accepts the code however it was pasted: spaces, no dashes, lowercase. */
+function cleanSyncCode(s) {
+  const raw = String(s).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return raw.length === 16 ? raw.match(/.{4}/g).join("-") : null;
+}
+
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: body ? "POST" : "GET", cache: "no-store",
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+  return { status: res.status, json };
+}
+
+/* Called by save(). Batches a burst of taps into one upload. */
+function schedulePush() {
+  if (!syncCode()) return;
+  lsSet(SYNC_DIRTY, "1");
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(pushNow, 1500);
+}
+
+async function pushNow() {
+  clearTimeout(syncTimer); syncTimer = null;
+  const code = syncCode();
+  if (!code) return;
+  try {
+    const r = await api("api/push", { code, data: S, savedAt: Number(lsGet(STAMP) || Date.now()) });
+    if (r.status === 200) { lsSet(SYNC_DIRTY, null); lsSet(SYNCED, String(Date.now())); }
+    else if (r.status === 409) await pullNow();   // the server has history we don't
+  } catch (e) { /* offline — SYNC_DIRTY stays set and the next open retries */ }
+  renderSyncBox();
+}
+
+/* The app is being hidden or closed: a normal fetch may be killed
+   mid-flight, a beacon is allowed to finish. */
+function flushPush() {
+  const code = syncCode();
+  if (!code || (!syncTimer && !lsGet(SYNC_DIRTY))) return;
+  clearTimeout(syncTimer); syncTimer = null;
+  try {
+    navigator.sendBeacon("api/push", new Blob([JSON.stringify(
+      { code, data: S, savedAt: Number(lsGet(STAMP) || Date.now()) })], { type: "application/json" }));
+  } catch (e) {}
+}
+
+/* Take the server's copy as the truth, without bouncing it straight back. */
+function adoptRemote(rec) {
+  let st;
+  try { st = parseState(JSON.stringify(rec.data)); } catch (e) { return false; }
+  S = st;
+  lastWritten = JSON.stringify(S);
+  lsSet(KEY, lastWritten);
+  lsSet(STAMP, String(rec.savedAt || Date.now()));
+  lsSet(SYNC_DIRTY, null);
+  lsSet(SYNCED, String(Date.now()));
+  if (!R) render();
+  return true;
+}
+
+async function pullNow() {
+  const code = syncCode();
+  if (!code) return;
+  const r = await api("api/pull", { code });
+  if (r.status === 404) return pushNow();          // first sync, or the server lost it
+  if (r.status !== 200) return;
+  const remote = r.json, localAt = Number(lsGet(STAMP) || 0);
+  // Read the clock now, not before the request: a tap while it was in
+  // flight makes this copy the newer one.
+  if ((remote.savedAt > localAt && !lsGet(SYNC_DIRTY)) || (isEmpty(S) && !isEmpty(remote.data || {}))) {
+    adoptRemote(remote);
+  } else if (localAt > remote.savedAt || lsGet(SYNC_DIRTY)) {
+    await pushNow();
+  } else {
+    lsSet(SYNCED, String(Date.now()));
+  }
+  renderSyncBox();
+}
+
+let lastPull = 0;
+async function syncOnOpen() {
+  if (!syncInfo) {
+    try {
+      const r = await api("api/ping");
+      if (r.status !== 200 || !r.json.ok) return;
+      syncInfo = r.json;
+    } catch (e) { return; }
+  }
+  renderSyncBox();
+  if (!syncCode()) {
+    // An empty app on a sync-capable server is most likely a phone that
+    // cleared its storage. Ask before assuming they're new.
+    if (isEmpty(S) && !lsGet(SYNC_SKIPPED) && !$("#veil").classList.contains("on")) offerSyncRestore();
+    return;
+  }
+  lastPull = Date.now();
+  try { await pullNow(); } catch (e) { /* offline; try again next time */ }
+}
+
+function offerSyncRestore() {
+  openSheet(`
+    <div class="grab"></div>
+    <h3>Used Groundwork before?</h3>
+    <p class="sub" style="margin-bottom:14px">If you turned on sync, enter your sync code to bring
+      your history back. Starting fresh? Skip this.</p>
+    <input class="in" id="syncIn" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off"
+      autocapitalize="characters" spellcheck="false" style="font-family:ui-monospace,monospace;letter-spacing:.06em">
+    <p class="warn-note" id="syncErr" hidden style="margin-top:10px"></p>
+    <div class="btn-row" style="margin-top:14px">
+      <button class="btn" onclick="restoreWithCode()">Restore</button>
+      <button class="btn ghost" onclick="skipSyncRestore()">I'm new here</button>
+    </div>`);
+}
+function skipSyncRestore() { lsSet(SYNC_SKIPPED, "1"); closeSheet(); }
+
+async function restoreWithCode() {
+  const err = $("#syncErr");
+  const code = cleanSyncCode($("#syncIn").value);
+  const fail = m => { err.textContent = m; err.hidden = false; };
+  if (!code) return fail("That doesn't look like a sync code — it's 16 letters and numbers.");
+  let r;
+  try { r = await api("api/pull", { code }); } catch (e) { return fail("Couldn't reach the server. Check your connection and try again."); }
+  if (r.status === 404) return fail("Nothing saved under that code. Check it and try again.");
+  if (r.status !== 200) return fail("The server couldn't read that. Try again in a moment.");
+  if (!isEmpty(S) && !confirm("Replace what's on this phone with the synced copy?")) return;
+  lsSet(SYNC_CODE, code);
+  closeSheet();
+  adoptRemote(r.json);
+  renderSyncBox();
+}
+
+async function turnOnSync() {
+  const code = newSyncCode();
+  lsSet(SYNC_CODE, code);
+  lsSet(SYNC_DIRTY, "1");
+  await pushNow();
+  showSyncCode(true);
+}
+
+function showSyncCode(fresh) {
+  const code = syncCode();
+  if (!code) return;
+  openSheet(`
+    <div class="grab"></div>
+    <h3>${fresh ? "Sync is on" : "Your sync code"}</h3>
+    <p class="sync-code">${esc(code)}</p>
+    <p class="demo-cue">Save this somewhere outside the app — your notes, a password manager, or
+      a screenshot. If your phone ever clears Groundwork, this code is the only way to get your
+      history back. Anyone with it can see your log, so keep it to yourself.</p>
+    <div class="btn-row">
+      <button class="btn" onclick="copySyncCode(this)">Copy code</button>
+      <button class="btn ghost" onclick="closeSheet()">Done</button>
+    </div>`);
+}
+async function copySyncCode(btn) {
+  try { await navigator.clipboard.writeText(syncCode()); btn.textContent = "Copied"; }
+  catch (e) { btn.textContent = "Copy failed — write it down"; }
+}
+
+function turnOffSync() {
+  if (!confirm("Stop syncing this phone? The copy on the server is kept, and your code still restores it.")) return;
+  lsSet(SYNC_CODE, null); lsSet(SYNC_DIRTY, null); lsSet(SYNCED, null);
+  renderSyncBox();
+}
+
+function agoText(ms) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+}
+
+function renderSyncBox() {
+  const box = $("#syncBox");
+  if (!box) return;
+  if (!syncInfo) { box.innerHTML = ""; return; }
+  const code = syncCode(), synced = Number(lsGet(SYNCED) || 0);
+  const warn = syncInfo.persistent ? "" : `<p class="warn-note" style="margin-top:10px">The server
+    isn't keeping data permanently yet — it's wiped on every deploy until a Railway volume is attached.</p>`;
+  box.innerHTML = `<div class="sync-box">
+    <p class="sync-h">Server backup</p>
+    ${code ? `
+      <p class="card-meta">On${synced ? ` · last synced ${agoText(synced)}` : " · waiting to sync"}${
+        lsGet(SYNC_DIRTY) ? " · changes waiting to upload" : ""}</p>${warn}
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn ghost sm" onclick="showSyncCode(false)">Show code</button>
+        <button class="btn ghost sm" onclick="turnOffSync()">Turn off</button>
+      </div>` : `
+      <p class="card-meta">Keeps a copy of your log on the server, so it comes back even if
+        this phone clears the app.</p>${warn}
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn soft sm" onclick="turnOnSync()">Turn on sync</button>
+        <button class="btn ghost sm" onclick="offerSyncRestore()">I have a code</button>
+      </div>`}
+  </div>`;
 }
 
 function restoreBackup() {
@@ -2997,6 +3237,7 @@ function renderPlan() {
 
   document.querySelectorAll("#unitSeg button").forEach((b,i) =>
     b.classList.toggle("on", ["imperial","metric"][i] === S.units));
+  renderSyncBox();
 }
 
 function showWeek(w) {
@@ -3072,7 +3313,9 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
 document.addEventListener("visibilitychange", () => {
   // Only the copy running a session may touch its record — saveRun() with no
   // session clears it, which would wipe one in progress in another tab.
-  if (document.visibilityState === "hidden") { saveIfChanged(); if (R) saveRun(); return; }
+  if (document.visibilityState === "hidden") { saveIfChanged(); if (R) saveRun(); flushPush(); return; }
+  // Back from the background: pick up anything another device synced.
+  if (syncCode() && Date.now() - lastPull > 60000) syncOnOpen();
   if (!R) return;
   keepAwake();
   // Reconcile straight away rather than waiting up to a second for the tick.
@@ -3081,11 +3324,13 @@ document.addEventListener("visibilitychange", () => {
 
 // pagehide is the one lifecycle event iOS reliably fires before it suspends
 // or discards the page. beforeunload is not dependable in a standalone PWA.
-window.addEventListener("pagehide", () => { saveIfChanged(); if (R) saveRun(); });
+window.addEventListener("pagehide", () => { saveIfChanged(); if (R) saveRun(); flushPush(); });
+window.addEventListener("online", () => { if (lsGet(SYNC_DIRTY)) pushNow(); });
 
 askPersistence();
 render();
 offerResume();
+syncOnOpen();
 </script>
 </body>
 </html>
